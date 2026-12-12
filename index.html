@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zebrafish behaviour tracker</title>
+<meta name="claude:search" content="A browser tool that tracks zebrafish in test videos: the novel tank test filmed from the front with one fish, and the shoaling test filmed from above with a small group. You load or record a video, drag the tank corners into place, and it measures time in upper and lower halves, speed, line crossings and freezing, or inter-fish, nearest and farthest neighbour distance, shoal area and time in shoal, with plots, heatmaps, group comparison and CSV or Excel export. Similar to ToxTrac or EthoVision.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1a3a);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#55607a,#9aa6c4);--line:light-dark(#d6dbe7,#24315a);--band:#0b1f4b;--acc:#e0115f;--fish:#22c55e;--field:light-dark(#f5f7fb,#0a1430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:700}
+h2{font-size:clamp(22px,2.6vw,30px);font-weight:700;margin-bottom:14px}
+h3{font-size:17px;font-weight:700;margin-bottom:8px}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--band);color:#fff;padding-bottom:22px}
+header p{margin:8px 0 0;max-width:68ch;color:#c9d3ee}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff}
+body[data-mode=shoal] .ntt,body[data-mode=ntt] .sh{display:none!important}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink)}.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.steps button{background:transparent;color:#fff;border:1px solid #3a4f86}
+.steps button[aria-current=true]{background:#fff;color:var(--band);border-color:#fff}
+button,.btn{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.work{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.stage{background:#000;border-radius:12px;overflow:hidden;position:relative;aspect-ratio:16/10;display:grid;place-items:center}
+.stage canvas{width:100%;height:100%;object-fit:contain;display:block;touch-action:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#c9d3ee;padding:24px}
+.empty svg{width:min(380px,80%);height:auto;margin-bottom:12px}
+.scrub{display:flex;gap:10px;align-items:center;margin-top:10px}
+.scrub input{flex:1}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.panel+.panel{margin-top:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+label{display:block;font-size:14px;color:var(--mute)}
+label input,label select{margin-top:4px}
+input[type=number],input[type=text],select{width:100%;font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 6px}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font:700 clamp(28px,3.6vw,42px)/1 "Red Hat Display",sans-serif;margin:6px 0 4px}
+.stat span{font-size:14px;color:var(--mute)}
+.stat.k b{color:var(--acc)}
+.split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:6px;background:var(--line)}
+.split i{background:var(--acc)}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+@media(max-width:700px){.figs{grid-template-columns:minmax(0,1fr)}}
+.fig canvas{width:100%;height:auto;border-radius:8px;display:block;background:#000}
+.fig p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 16px;margin-top:14px;font-size:15px}
+@media(max-width:700px){.mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mini div span{display:block;color:var(--mute);font-size:13px}
+.mini div b{font-weight:700}
+#tl{width:100%;height:150px;display:block;margin-top:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:700;font-size:13px;color:var(--mute)}
+td input{min-height:36px;width:9em}
+td button{min-height:36px;padding:0 10px}
+.charts{align-items:start;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.charts{grid-template-columns:minmax(0,1fr)}}
+.charts .panel{margin:0}
+.chart svg{width:100%;height:210px;display:block}
+.chart p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.on{opacity:1}
+[hidden]{display:none!important}
+details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:500}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>Zebrafish behaviour tracker</h1>
+  <p>Novel tank test from the side with one fish, or shoaling test from above with a group. Load or record the video, mark the tank, and get the measures for each trial, then compare groups.</p>
+  <nav class="steps" id="steps">
+   <button data-s="1" aria-current="true">1 · Video</button>
+   <button data-s="2">2 · Tank and lines</button>
+   <button data-s="3">3 · Track</button>
+   <button data-s="4">4 · Results</button>
+  </nav>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap work">
+  <section>
+   <div class="stage" id="stageBox">
+    <canvas id="st" width="1280" height="800"></canvas>
+    <div class="empty" id="empty">
+     <div>
+      <svg viewBox="0 0 400 220" aria-hidden="true">
+       <path d="M30 40 H370 L352 190 Q350 200 340 200 H60 Q50 200 48 190 Z" fill="#7dd3e8" opacity=".35" stroke="#7dd3e8" stroke-width="3"/>
+       <rect x="22" y="26" width="356" height="18" rx="6" fill="#38bdf8" opacity=".6"/>
+       <line x1="38" y1="120" x2="362" y2="120" stroke="#fff" stroke-width="3"/>
+       <line x1="200" y1="44" x2="200" y2="200" stroke="#fff" stroke-width="3"/>
+       <path d="M90 170 C140 150 160 90 230 100 S320 160 300 80" fill="none" stroke="#22c55e" stroke-width="4" stroke-linecap="round"/>
+       <ellipse cx="300" cy="80" rx="16" ry="5" fill="#0b1f4b"/>
+      </svg>
+      <div>Choose a video or record one to begin</div>
+     </div>
+    </div>
+   </div>
+   <div class="scrub" id="scrubRow" hidden>
+    <button id="play" aria-label="Play or pause">Play</button>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Video position">
+    <span id="tnow" class="note">0:00</span>
+   </div>
+   <p class="hint" id="stageHint"></p>
+  </section>
+
+  <aside>
+   <!-- step 1 -->
+   <div id="p1">
+    <div class="panel">
+     <h3>Test</h3>
+     <div class="seg" id="modeSeg"><button data-m="ntt" aria-pressed="true">Novel tank test</button><button data-m="shoal" aria-pressed="false">Shoaling test</button></div>
+     <p class="hint ntt">One fish, filmed from the front. Measures upper and lower time, speed, line crossings and freezing.</p>
+     <p class="hint sh">A group of fish, filmed from directly above. Measures how close the fish stay together.</p>
+    </div>
+    <div class="panel">
+     <h3>Video</h3>
+     <div class="row">
+      <span class="btn pri file">Choose video<input type="file" id="fileIn" accept="video/*"></span>
+      <span class="btn file">Record with phone<input type="file" id="camIn" accept="video/*" capture="environment"></span>
+     </div>
+     <p class="hint">MP4, MOV or WebM. On a phone, Record opens the camera app. <span class="ntt">Film from the front, about 40 cm away, with the whole tank in view.</span><span class="sh">Film from directly above with the whole tank in view.</span> A tripod or stand gives the best results; small hand shake is corrected.</p>
+     <p class="hint" id="vinfo"></p>
+    </div>
+    <div class="panel">
+     <h3><span class="ntt">Fish</span><span class="sh">Shoal</span></h3>
+     <div class="grid2">
+      <label><span class="ntt">Fish ID</span><span class="sh">Shoal or trial ID</span><input type="text" id="fishId" placeholder="e.g. F01"></label>
+      <label>Group<input type="text" id="group" list="groups" placeholder="e.g. Control"></label>
+     </div>
+     <datalist id="groups"><option>Control</option><option>AlCl3</option><option>AlCl3 + Manghaslin low</option><option>AlCl3 + Manghaslin high</option><option>AlCl3 + Donepezil</option><option>Manghaslin only</option></datalist>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="to2" disabled>Next: mark the tank</button></div>
+   </div>
+
+   <!-- step 2 -->
+   <div id="p2" hidden>
+    <div class="panel">
+     <h3>Tank outline</h3>
+     <p class="hint ntt" style="margin-top:0">Drag the four pink corners onto the water: top corners on the water surface, bottom corners on the tank floor. Drag the white midline and centre line to match your tape lines.</p>
+     <p class="hint sh" style="margin-top:0">Drag the four pink corners onto the inside corners of the tank floor, where the fish can swim.</p>
+     <div class="grid3 ntt" style="margin-top:12px">
+      <label>Top width, cm<input type="number" id="topW" value="28" min="1" step="0.1"></label>
+      <label>Bottom width, cm<input type="number" id="botW" value="23" min="1" step="0.1"></label>
+      <label>Water depth, cm<input type="number" id="tankH" value="15" min="1" step="0.1"></label>
+     </div>
+     <div class="grid2 sh" style="margin-top:12px">
+      <label>Width, left to right, cm<input type="number" id="sW" value="20" min="1" step="0.1"></label>
+      <label>Length, top to bottom, cm<input type="number" id="sL" value="35" min="1" step="0.1"></label>
+     </div>
+     <p class="hint ntt">For a rectangular tank use the same top and bottom width.</p>
+     <p class="hint sh">Measure the inside of the tank at the floor. These set the cm scale.</p>
+     <div class="grid2 ntt" style="margin-top:10px">
+      <label>Midline from top, %<input type="number" id="midP" value="50" min="5" max="95" step="1"></label>
+      <label>Centre line from left, %<input type="number" id="vP" value="50" min="5" max="95" step="1"></label>
+     </div>
+     <div class="row" style="margin-top:10px"><button id="resetQ">Reset outline</button></div>
+    </div>
+    <div class="panel">
+     <h3>Session</h3>
+     <div class="grid2">
+      <label>Start at, s<input type="number" id="t0" value="0" min="0" step="1"></label>
+      <label>Length, s<input type="number" id="dur" value="300" min="5" step="1"></label>
+     </div>
+     <p class="hint"><span class="sh">Shoaling tests usually run 5 to 6 minutes.</span><span class="ntt">5 minutes (300 s) is the standard novel tank test.</span> Set the start after the fish is released and your hand is out of view.</p>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="to3">Next: tracking</button></div>
+   </div>
+
+   <!-- step 3 -->
+   <div id="p3" hidden>
+    <div class="panel">
+     <h3>Detection</h3>
+     <div class="grid2">
+      <label>Fish is<select id="pol"><option value="dark">darker than water</option><option value="light">lighter than water</option><option value="abs">either</option><option value="col">a different colour (tinted fish)</option></select></label>
+      <label class="sh">Number of fish<input type="number" id="nFish" value="3" min="2" max="12" step="1"></label>
+      <label>Samples per second<select id="fps"><option>5</option><option selected>10</option><option>15</option><option>25</option></select></label>
+     </div>
+     <label style="margin-top:10px">Sensitivity threshold: <b id="thrV">22</b><input type="range" id="thr" min="5" max="80" value="22"></label>
+     <label>Smallest fish blob, px: <b id="minAV">8</b><input type="range" id="minA" min="2" max="80" value="8"></label>
+     <label class="chk"><input type="checkbox" id="stab"> Correct for a handheld camera</label>
+     <p class="hint" style="margin-top:0">Leave off when the camera is on a stand. Turn on only for handheld video over a textured floor such as gravel; on a plain floor it can follow the fish instead of the tank.</p>
+     <div class="row" style="margin-top:8px">
+      <button id="prev">Test on this frame</button>
+      <span class="note" id="prevMsg"></span>
+     </div>
+     <p class="hint">Test shows what the tracker sees in pink, and each fish it counts ringed in green. <span class="sh">Fish that touch are split apart once the tracker has seen them separately.</span> Raise the threshold if ripples or reflections light up; lower it if the fish is missed.</p>
+    </div>
+    <details class="panel">
+     <summary>Measurement settings</summary>
+     <div class="grid2 sh" style="margin-top:10px">
+      <label>Shoal distance, cm<input type="number" id="shoalD" value="7" min="0.5" step="0.5"></label>
+     </div>
+     <p class="hint sh">Fish count as one shoal when every fish has a neighbour within this distance (about 2 body lengths for adult zebrafish).</p>
+     <div class="grid2 ntt" style="margin-top:10px">
+      <label>Freezing below, cm/s<input type="number" id="frzV" value="0.5" min="0.05" step="0.05"></label>
+      <label>Freezing lasts at least, s<input type="number" id="frzT" value="2" min="0.2" step="0.1"></label>
+      <label>Crossing margin, cm<input type="number" id="hyst" value="0.5" min="0" step="0.1"></label>
+      <label>Smoothing, s<input type="number" id="smooth" value="0.3" min="0" step="0.1"></label>
+     </div>
+     <div class="grid2" style="margin-top:10px">
+      <label>Heatmap columns<input type="number" id="nx" value="14" min="4" max="40"></label>
+      <label>Heatmap rows<input type="number" id="ny" value="8" min="3" max="30"></label>
+     </div>
+     <p class="hint ntt">Freezing: speed under the limit for at least the set time, measured over a half-second window so camera jitter is not counted as swimming. A crossing counts only when the fish passes the line by the margin, so hovering on the line is not counted again and again. These settings can be changed after tracking and the results update.</p>
+    </details>
+    <div class="panel">
+     <div class="row"><button class="pri" id="run">Start tracking</button><button id="stop" hidden>Stop</button></div>
+     <div class="prog"><i id="bar"></i></div>
+     <div class="note" id="runMsg">Ready.</div>
+    </div>
+   </div>
+
+   <!-- step 4 -->
+   <div id="p4" hidden>
+    <div class="panel">
+     <h3 id="rTitle">Results</h3>
+     <p class="hint" id="rSub" style="margin-top:0"></p>
+     <div class="row" style="margin-top:10px">
+      <button class="pri" id="save">Save to results table</button>
+      <button id="dlTrack">Track CSV</button>
+      <button id="dlPng">Figure PNG</button>
+     </div>
+     <p class="hint" id="saveMsg"></p>
+    </div>
+    <div class="panel">
+     <h3>Next fish</h3>
+     <p class="hint" style="margin-top:0">The tank outline and settings are kept, so the next video only needs a new ID and group.</p>
+     <div class="row" style="margin-top:8px"><button id="nextFish">Load next video</button></div>
+    </div>
+   </div>
+  </aside>
+ </div>
+</main>
+
+<section class="band" id="res" hidden style="background:var(--panel);border-block:1px solid var(--line)">
+ <div class="wrap">
+  <h2 id="headline">Results</h2>
+  <div class="stats" id="stats"></div>
+  <div class="mini" id="mini"></div>
+  <div class="figs">
+   <div class="fig"><canvas id="cTraj"></canvas><p id="capA"></p></div>
+   <div class="fig"><canvas id="cHeat"></canvas><p id="capB">Heatmap of time spent, blue little, red most, white never visited</p></div>
+  </div>
+  <canvas id="tl" aria-label="Speed over time with freezing bouts"></canvas>
+  <p class="note" style="margin:4px 0 0" id="capT"></p>
+ </div>
+</section>
+
+<section class="band" id="grp">
+ <div class="wrap">
+  <h2 id="grpH">All fish and group comparison</h2>
+  <p class="note" id="storeMsg" style="margin-top:-6px">Saved fish appear here.</p>
+  <div class="row" style="margin:10px 0 14px">
+   <button class="pri" id="dlXlsx">Excel workbook</button>
+   <button id="dlCsv">Summary CSV</button>
+   <button id="cpCsv">Copy table</button>
+  </div>
+  <div class="panel scroll" style="padding:6px 12px"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <div class="charts" id="charts" style="margin-top:18px"></div>
+  <p class="note">Bars show group mean with standard deviation; dots are single fish. p is a one-way ANOVA across groups. For post hoc tests such as Tukey, use the Excel export in Prism or SPSS.</p>
+ </div>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+<video id="vid" muted playsinline preload="auto" hidden></video>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const st=$('st'),sx=st.getContext('2d'),vid=$('vid');
+const S={mode:'ntt',off:[0,0],unitA:[],W:0,H:0,q:null,snap:null,track:null,geo:null,res:null,running:false,stop:false,bgP:null,file:'',recs:[],drag:-1,prevBlobs:null};
+const num=id=>parseFloat($(id).value);
+const fmt=(v,d=1)=>Number.isFinite(v)?v.toFixed(d):'–';
+const mmss=s=>{s=Math.max(0,s);const m=Math.floor(s/60),r=Math.floor(s%60);return m+':'+String(r).padStart(2,'0')};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+
+/* ---------- remembered settings ---------- */
+const keep=['sW','sL','nFish','shoalD','topW','botW','tankH','midP','vP','t0','dur','pol','fps','thr','minA','frzV','frzT','hyst','smooth','nx','ny','group'];
+S.savedQ={};try{const s=JSON.parse(localStorage.getItem('ntt.cfg')||'{}');keep.forEach(k=>{if(s[k]!=null)$(k).value=s[k]});if(s.qs)S.savedQ=s.qs;else if(s.q)S.savedQ={ntt:s.q};if(s.mode)S.mode=s.mode;if(s.stab!=null)$('stab').checked=s.stab}catch(e){}
+function saveCfg(){try{const o={};keep.forEach(k=>o[k]=$(k).value);if(S.q&&S.W)S.savedQ[S.mode]=S.q.map(p=>[p[0]/S.W,p[1]/S.H]);o.qs=S.savedQ;o.mode=S.mode;o.stab=$('stab').checked;localStorage.setItem('ntt.cfg',JSON.stringify(o))}catch(e){}}
+$('thrV').textContent=$('thr').value;$('minAV').textContent=$('minA').value;
+
+/* ---------- mode ---------- */
+const SH=()=>S.mode==='shoal';
+function setMode(m,user){S.mode=m;document.body.dataset.mode=m;document.querySelectorAll('#modeSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+ if(user){S.track=null;S.res=null;S.bgP=null;S.prevBlobs=null;$('res').hidden=true;if(S.W){const sq=S.savedQ[m];S.q=sq?sq.map(p=>[p[0]*S.W,p[1]*S.H]):defQ()}
+  $('pol').value=m==='shoal'?'col':'dark';saveCfg()}
+ $('capA').textContent=SH()?'Every fish position, sampled through the session. Pink lines join the fish at a few moments to show the shoal shape.':'Swimming path, upper and lower halves split by the midline';
+ $('capT').textContent=SH()?'Distances over the session: average inter-fish distance (pink) and nearest neighbour (blue). The dashed line is the shoal distance; the strip below is pink while the fish are shoaling, pale blue when they are apart and grey when a fish was not found.':'Speed over the session. Grey bands are freezing bouts; the strip below marks upper (pink) and lower (blue) half.';
+ $('grpH').textContent=SH()?'All shoaling trials and group comparison':'All novel tank fish and group comparison';
+ renderRecs();draw()}
+$('modeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.m!==S.mode&&!S.running)setMode(b.dataset.m,true)});
+['sW','sL','shoalD','nFish'].forEach(id=>$(id).addEventListener('change',()=>{saveCfg();draw();if(S.res)recompute()}));
+$('stab').addEventListener('change',()=>{S.bgP=null;saveCfg()});
+
+/* ---------- steps ---------- */
+function step(n){if(n===2&&S.W&&S.step!==2&&!S.running)vid.currentTime=Math.min(num('t0')||0,vid.duration-0.1);for(let i=1;i<=4;i++){$('p'+i).hidden=i!==n}document.querySelectorAll('#steps button').forEach(b=>b.setAttribute('aria-current',b.dataset.s==n));S.step=n;
+ $('stageHint').textContent=n===2?(SH()?'Drag the pink corners onto the tank floor corners.':'Drag the pink corners and the white lines.')+' Use the slider to find a frame where the tank edges are clear.':n===3?'Pink pixels are what the tracker sees as fish.':'';draw()}
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const n=+b.dataset.s;if(n>1&&!S.W){toast('Load a video first');return}if(n===4&&!S.res){toast('Track the video first');return}step(n)});
+$('to2').onclick=()=>step(2);$('to3').onclick=()=>{saveCfg();step(3)};
+
+/* ---------- video ---------- */
+function loadFile(f){if(!f)return;S.file=f.name;S.track=null;S.res=null;S.bgP=null;S.prevBlobs=null;$('res').hidden=true;
+ if(vid.src)URL.revokeObjectURL(vid.src);vid.src=URL.createObjectURL(f);vid.load();$('vinfo').textContent='Loading '+f.name+'…';
+ if(!$('fishId').value)$('fishId').value=f.name.replace(/\.[^.]+$/,'').slice(0,30)}
+$('fileIn').onchange=e=>loadFile(e.target.files[0]);$('camIn').onchange=e=>loadFile(e.target.files[0]);
+vid.addEventListener('loadedmetadata',()=>{S.W=vid.videoWidth;S.H=vid.videoHeight;st.width=S.W;st.height=S.H;$('stageBox').style.aspectRatio=S.W+'/'+S.H;
+ if(!S.q){const sq=S.savedQ[S.mode];S.q=sq?sq.map(p=>[p[0]*S.W,p[1]*S.H]):defQ()}
+ $('empty').hidden=true;$('scrubRow').hidden=false;$('to2').disabled=false;
+ $('vinfo').textContent=S.file+' · '+S.W+'×'+S.H+' · '+mmss(vid.duration)+(vid.duration<num('t0')+num('dur')?' · shorter than the session length, so the whole video will be used':'');
+ vid.currentTime=Math.min(num('t0')||0,vid.duration-0.1)});
+vid.addEventListener('error',()=>{$('vinfo').textContent='This browser cannot play that video format. Try converting it to MP4 (H.264).'});
+vid.addEventListener('seeked',()=>{if(!S.running)draw()});
+vid.addEventListener('timeupdate',()=>{$('tnow').textContent=mmss(vid.currentTime);if(!S.running&&vid.duration)$('scrub').value=Math.round(vid.currentTime/vid.duration*1000)});
+let raf;function loop(){draw();if(!vid.paused)raf=requestAnimationFrame(loop)}
+$('play').onclick=()=>{if(S.running)return;if(vid.paused){vid.play();$('play').textContent='Pause';loop()}else{vid.pause();$('play').textContent='Play'}};
+vid.addEventListener('pause',()=>$('play').textContent='Play');
+$('scrub').oninput=e=>{if(S.running||!vid.duration)return;vid.currentTime=e.target.value/1000*vid.duration};
+function defQ(){const W=S.W,H=S.H;return SH()?[[W*.12,H*.12],[W*.88,H*.12],[W*.88,H*.88],[W*.12,H*.88]]:[[W*.12,H*.22],[W*.88,H*.22],[W*.82,H*.85],[W*.18,H*.85]]}
+$('resetQ').onclick=()=>{S.q=defQ();S.bgP=null;draw();saveCfg()};
+
+/* ---------- geometry ---------- */
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+ for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+ const x=Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homog(s,d){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=s[i],[u,v]=d[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}return[...solve(A,b),1]}
+function ap(h,x,y){const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]}
+function geo(){const sh=SH(),Wt=(sh?num('sW'):num('topW'))||20,Wb=sh?Wt:(num('botW')||Wt),Ht=(sh?num('sL'):num('tankH'))||15,o=(Wt-Wb)/2;
+ const P=[[0,0],[Wt,0],[Wt-o,Ht],[o,Ht]];
+ return{Wt,Wb,Ht,o,P,mid:Ht*clamp(num('midP')/100,.05,.95),vx:Wt*clamp(num('vP')/100,.05,.95),toP:homog(S.q,P),toI:homog(P,S.q)}}
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,Number.isFinite(v)?v:(a+b)/2));
+const xl=(g,y)=>g.o*y/g.Ht,xr=(g,y)=>g.Wt-g.o*y/g.Ht;
+function inPoly(p,x,y){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+
+/* ---------- stage drawing ---------- */
+function draw(){if(!S.W)return;sx.drawImage(vid,0,0,S.W,S.H);if(S.step===4&&S.res){sx.drawImage($('cTraj'),0,0,S.W,S.H);return}overlay(sx,S.step===2||S.step===3)}
+function overlay(c,handles){const g=geo(),L=Math.max(2,S.W/400),R=Math.max(9,S.W/70);
+ c.lineWidth=L;c.strokeStyle='#e0115f';c.beginPath();S.q.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.stroke();
+ if(SH()){if(handles){S.q.forEach(p=>{c.fillStyle='#e0115f';c.beginPath();c.arc(p[0],p[1],R,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=L;c.stroke()});if(S.step===3&&S.prevBlobs)drawBlobs(c)}return}
+ c.strokeStyle='#fff';c.setLineDash([L*4,L*3]);
+ let a=ap(g.toI,xl(g,g.mid),g.mid),b=ap(g.toI,xr(g,g.mid),g.mid);c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+ let v1=ap(g.toI,g.vx,0),v2=ap(g.toI,g.vx,g.Ht);c.beginPath();c.moveTo(...v1);c.lineTo(...v2);c.stroke();c.setLineDash([]);
+ if(!handles)return;
+ c.font=`700 ${Math.round(R*1.3)}px "Red Hat Text",sans-serif`;c.textBaseline='middle';
+ S.q.forEach(p=>{c.fillStyle='#e0115f';c.beginPath();c.arc(p[0],p[1],R,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=L;c.stroke()});
+ const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];hand(c,m,R,'#fff');c.fillStyle='#fff';c.fillText('Upper',m[0]+R*1.6,m[1]-R*1.6);c.fillText('Lower',m[0]+R*1.6,m[1]+R*1.6);
+ hand(c,v1,R,'#fff');
+ if(S.step===3&&S.prevBlobs)drawBlobs(c)}
+function hand(c,p,R,col){c.fillStyle=col;c.strokeStyle='#0b1f4b';c.lineWidth=Math.max(2,R/4);c.beginPath();c.rect(p[0]-R*.8,p[1]-R*.8,R*1.6,R*1.6);c.fill();c.stroke()}
+function evPt(e){const r=st.getBoundingClientRect(),k=Math.min(r.width/S.W,r.height/S.H),ox=(r.width-S.W*k)/2,oy=(r.height-S.H*k)/2;return[(e.clientX-r.left-ox)/k,(e.clientY-r.top-oy)/k]}
+st.addEventListener('pointerdown',e=>{if(!(S.step===2||S.step===3)||S.running||!S.W)return;const p=evPt(e),g=geo(),R=Math.max(9,S.W/70)*2.6;
+ const a=ap(g.toI,xl(g,g.mid),g.mid),b=ap(g.toI,xr(g,g.mid),g.mid),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],v=ap(g.toI,g.vx,0);
+ const hs=SH()?[...S.q]:[...S.q,m,v];let best=-1,bd=R;hs.forEach((h,i)=>{const d=Math.hypot(h[0]-p[0],h[1]-p[1]);if(d<bd){bd=d;best=i}});
+ if(best<0&&!SH()){const pp=ap(g.toP,...p);if(Math.abs(pp[1]-g.mid)<g.Ht*.06)best=4;else if(Math.abs(pp[0]-g.vx)<g.Wt*.04)best=5}
+ if(best>=0){S.drag=best;st.setPointerCapture(e.pointerId);e.preventDefault()}});
+st.addEventListener('pointermove',e=>{if(S.drag<0)return;const p=evPt(e);p[0]=clamp(p[0],0,S.W);p[1]=clamp(p[1],0,S.H);
+ if(S.drag<4){S.q[S.drag]=p;S.bgP=null;S.prevBlobs=null}else{const g=geo(),pp=ap(g.toP,...p);
+  if(S.drag===4)$('midP').value=Math.round(clamp(pp[1]/g.Ht,.05,.95)*100);else $('vP').value=Math.round(clamp(pp[0]/g.Wt,.05,.95)*100)}
+ draw()});
+const endDrag=()=>{if(S.drag>=0){S.drag=-1;saveCfg();if(S.res)recompute()}};st.addEventListener('pointerup',endDrag);st.addEventListener('pointercancel',endDrag);
+['topW','botW','tankH','midP','vP'].forEach(id=>$(id).addEventListener('input',()=>{draw();if(S.res)recompute()}));
+
+/* ---------- camera movement correction (phase correlation) ---------- */
+const FN=256,fc=document.createElement('canvas');fc.width=fc.height=FN;const fx=fc.getContext('2d',{willReadFrequently:true});
+const HANN=new Float64Array(FN);for(let i=0;i<FN;i++)HANN[i]=.5-.5*Math.cos(2*Math.PI*i/(FN-1));
+function fft1(re,im,n,inv){for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const a=(inv?2:-2)*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),hl=len>>1;for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<hl;k++){const p=i+k,q=p+hl,vr=re[q]*cr-im[q]*ci,vi=re[q]*ci+im[q]*cr;re[q]=re[p]-vr;im[q]=im[p]-vi;re[p]+=vr;im[p]+=vi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+function fft2(re,im,inv){const r=new Float64Array(FN),q=new Float64Array(FN);for(let y=0;y<FN;y++)fft1(re.subarray(y*FN,y*FN+FN),im.subarray(y*FN,y*FN+FN),FN,inv);
+ for(let x=0;x<FN;x++){for(let y=0;y<FN;y++){r[y]=re[y*FN+x];q[y]=im[y*FN+x]}fft1(r,q,FN,inv);for(let y=0;y<FN;y++){re[y*FN+x]=r[y];im[y*FN+x]=q[y]}}}
+function spec(b){b=b||[0,0,S.W,S.H];fx.clearRect(0,0,FN,FN);fx.drawImage(vid,b[0],b[1],b[2],b[3],0,0,FN,FN);const d=fx.getImageData(0,0,FN,FN).data,n=FN*FN,re=new Float64Array(n),im=new Float64Array(n);let m=0;
+ for(let i=0;i<n;i++){re[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;m+=re[i]}m/=n;for(let y=0;y<FN;y++)for(let x=0;x<FN;x++){const i=y*FN+x;re[i]=(re[i]-m)*HANN[x]*HANN[y]}fft2(re,im,false);return{re,im}}
+function offsetTo(ref){const B=spec(ref.b),n=FN*FN,re=new Float64Array(n),im=new Float64Array(n);
+ for(let i=0;i<n;i++){const a=ref.re[i],b=ref.im[i],c=B.re[i],d=B.im[i],xr=a*c+b*d,xi=b*c-a*d,m=Math.hypot(xr,xi)||1;re[i]=xr/m;im[i]=xi/m}
+ fft2(re,im,true);let bi=0,bv=-1e9;const lim=FN/3;for(let i=0;i<n;i++){const x=i%FN,y=(i-x)/FN,dx=x>FN/2?x-FN:x,dy=y>FN/2?y-FN:y;if(Math.abs(dx)<lim&&Math.abs(dy)<lim&&re[i]>bv){bv=re[i];bi=i}}
+ const x=bi%FN,y=(bi-x)/FN,v=(xx,yy)=>re[((yy+FN)%FN)*FN+(xx+FN)%FN];
+ const px=(v(x-1,y)-v(x+1,y))/(2*(v(x-1,y)-2*v(x,y)+v(x+1,y))||1),py=(v(x,y-1)-v(x,y+1))/(2*(v(x,y-1)-2*v(x,y)+v(x,y+1))||1);
+ let dx=(x>FN/2?x-FN:x)+clamp(px,-.5,.5),dy=(y>FN/2?y-FN:y)+clamp(py,-.5,.5);return[-dx*ref.b[2]/FN,-dy*ref.b[3]/FN]}
+const curOff=()=>$('stab').checked&&S.ref?offsetTo(S.ref):[0,0];
+
+/* ---------- image processing ---------- */
+function seek(t){return new Promise(res=>{let done=false;const f=()=>{if(done)return;done=true;vid.removeEventListener('seeked',f);
+ if(vid.requestVideoFrameCallback){let ok=false;vid.requestVideoFrameCallback(()=>{ok=true;res()});setTimeout(()=>{if(!ok)res()},120)}else res()};
+ vid.addEventListener('seeked',f);setTimeout(f,4000);vid.currentTime=t})}
+function prep(){const xs=S.q.map(p=>p[0]),ys=S.q.map(p=>p[1]);
+ const bx=Math.max(0,Math.floor(Math.min(...xs))-2),by=Math.max(0,Math.floor(Math.min(...ys))-2);
+ const bw=Math.min(S.W,Math.ceil(Math.max(...xs))+2)-bx,bh=Math.min(S.H,Math.ceil(Math.max(...ys))+2)-by;
+ const k=Math.min(1,480/bw),pw=Math.max(8,Math.round(bw*k)),ph=Math.max(8,Math.round(bh*k));
+ const cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const cx=cv.getContext('2d',{willReadFrequently:true});
+ const mask=new Uint8Array(pw*ph),sh=insetQ(S.q,Math.max(1.5,2/k));
+ for(let j=0;j<ph;j++)for(let i=0;i<pw;i++)mask[j*pw+i]=inPoly(sh,bx+(i+.5)/k,by+(j+.5)/k)?1:0;
+ return{bx,by,bw,bh,k,pw,ph,cx,mask,key:S.q.flat().join()}}
+function insetQ(q,d){const c=[q.reduce((a,p)=>a+p[0],0)/4,q.reduce((a,p)=>a+p[1],0)/4];return q.map(p=>{const dx=c[0]-p[0],dy=c[1]-p[1],l=Math.hypot(dx,dy)||1;return[p[0]+dx/l*d,p[1]+dy/l*d]})}
+function grab(P,o){o=o||[0,0];P.cx.clearRect(0,0,P.pw,P.ph);P.cx.drawImage(vid,P.bx+o[0],P.by+o[1],P.bw,P.bh,0,0,P.pw,P.ph);const d=P.cx.getImageData(0,0,P.pw,P.ph).data,n=P.pw*P.ph,g=new Uint8Array(n);
+ if(P.col){for(let i=0,j=0;i<n;i++,j+=4){const v=128+(d[j]+d[j+1]-2*d[j+2]);g[i]=v<0?0:v>255?255:v}return g}
+ for(let i=0,j=0;i<n;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return g}
+async function buildBg(P,t0,t1,K,onp){const n=P.pw*P.ph,fr=[];for(let i=0;i<K;i++){if(S.stop)return null;await seek(t0+(t1-t0)*(i+.5)/K);fr.push(grab(P,curOff()));onp&&onp(i/K)}
+ const bg=new Uint8Array(n),col=new Uint8Array(K);for(let p=0;p<n;p++){if(!P.mask[p])continue;for(let i=0;i<K;i++)col[i]=fr[i][p];col.sort();bg[p]=col[K>>1]}return bg}
+function detect(P,bg,g,prev,thr,minA,pol,keepPx){const n=P.pw*P.ph,w=P.pw,d=new Uint8Array(n);
+ for(let i=0;i<n;i++){if(!P.mask[i])continue;let v=pol==='dark'?bg[i]-g[i]:pol==='light'?g[i]-bg[i]:Math.abs(bg[i]-g[i]);if(v>thr)d[i]=Math.min(255,v)}
+ const seen=new Uint8Array(n),blobs=[],stk=new Int32Array(n);
+ for(let s=0;s<n;s++){if(!d[s]||seen[s])continue;let sp=0,a=0,sw=0,sxx=0,syy=0;const px=keepPx?[]:null;stk[sp++]=s;seen[s]=1;
+  while(sp){const p=stk[--sp],x=p%w,y=(p-x)/w,wt=d[p];a++;if(px)px.push(p);sw+=wt;sxx+=wt*x;syy+=wt*y;
+   if(x>0&&d[p-1]&&!seen[p-1]){seen[p-1]=1;stk[sp++]=p-1}if(x<w-1&&d[p+1]&&!seen[p+1]){seen[p+1]=1;stk[sp++]=p+1}
+   if(y>0&&d[p-w]&&!seen[p-w]){seen[p-w]=1;stk[sp++]=p-w}if(y<P.ph-1&&d[p+w]&&!seen[p+w]){seen[p+w]=1;stk[sp++]=p+w}}
+  if(a>=minA)blobs.push({a,px,x:P.bx+(sxx/sw+.5)/P.k,y:P.by+(syy/sw+.5)/P.k})}
+ let best=null,bs=-1;const D=P.bw*.2;
+ for(const b of blobs){const sc=prev?b.a/(1+((b.x-prev[0])**2+(b.y-prev[1])**2)/(D*D)):b.a;if(sc>bs){bs=sc;best=b}}
+ return{best,blobs,d}}
+
+/* several fish: count each blob as 1 or more fish, split touching fish with k-means */
+function median(a){const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:0}
+function detectN(P,bg,g,N,thr,minA,pol){const r=detect(P,bg,g,null,thr,minA,pol,true);let bl=r.blobs.sort((a,b)=>b.a-a.a);
+ if(bl.length>=N){S.unitA.push(bl[N-1].a);if(S.unitA.length>400)S.unitA.splice(0,S.unitA.length-400)}
+ const unit=median(S.unitA);if(S.unitA.length>=5){bl=bl.filter(b=>b.a>=unit*.3&&b.a<=unit*(N+1.5))}bl=bl.slice(0,N);let k=bl.map(()=>1);
+ if(bl.length<N&&unit>0){k=bl.map(b=>Math.max(1,Math.round(b.a/unit)));let tot=k.reduce((a,b)=>a+b,0);
+  while(tot>N){let j=-1,m=1e9;k.forEach((v,i)=>{if(v>1&&bl[i].a/v<m){m=bl[i].a/v;j=i}});if(j<0)break;k[j]--;tot--}
+  while(tot<N){let j=-1,m=0;k.forEach((v,i)=>{const per=bl[i].a/(v+1);if(per>=unit*.6&&per>m){m=per;j=i}});if(j<0)break;k[j]++;tot++}}
+ const pts=[];bl.forEach((b,i)=>{if(k[i]===1){pts.push([b.x,b.y]);return}kmeans(P,b.px,k[i]).forEach(p=>pts.push(p))});
+ return{pts,r,ok:pts.length===N}}
+function kmeans(P,px,K){const w=P.pw,xs=px.map(p=>p%w),ys=px.map(p=>(p-p%w)/w);let mx=0,my=0;xs.forEach((x,i)=>{mx+=x;my+=ys[i]});mx/=xs.length;my/=ys.length;
+ let sxx=0,syy=0,sxy=0;xs.forEach((x,i)=>{const a=x-mx,b=ys[i]-my;sxx+=a*a;syy+=b*b;sxy+=a*b});const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);
+ let pr=xs.map((x,i)=>(x-mx)*ux+(ys[i]-my)*uy),lo=Math.min(...pr),hi=Math.max(...pr);
+ let C=Array.from({length:K},(_,j)=>{const t=lo+(hi-lo)*(j+.5)/K;return[mx+ux*t,my+uy*t]});
+ for(let it=0;it<8;it++){const acc=C.map(()=>[0,0,0]);xs.forEach((x,i)=>{let bj=0,bd=1e18;C.forEach((c,j)=>{const d=(x-c[0])**2+(ys[i]-c[1])**2;if(d<bd){bd=d;bj=j}});acc[bj][0]+=x;acc[bj][1]+=ys[i];acc[bj][2]++});
+  C=C.map((c,j)=>acc[j][2]?[acc[j][0]/acc[j][2],acc[j][1]/acc[j][2]]:c)}
+ return C.map(c=>[P.bx+(c[0]+.5)/P.k,P.by+(c[1]+.5)/P.k])}
+
+/* preview detection */
+$('thr').oninput=e=>{$('thrV').textContent=e.target.value;if(S.prevBlobs)testFrame()};
+$('minA').oninput=e=>{$('minAV').textContent=e.target.value;if(S.prevBlobs)testFrame()};
+$('pol').onchange=()=>{S.bgP=null;saveCfg();if(S.prevBlobs)testFrame()};
+async function ensureBg(msg){const P=S.P&&S.P.key===S.q.flat().join()?S.P:(S.P=prep());
+ const t0=Math.min(num('t0')||0,vid.duration-0.5),t1=Math.min(vid.duration,t0+(num('dur')||300));P.col=$('pol').value==='col';const key=P.key+'|'+t0+'|'+t1+'|'+$('stab').checked+'|'+P.col;
+ if(S.bgP&&S.bgKey===key)return P;const keep=vid.currentTime;msg('Learning the empty tank from the video…');
+ await seek(t0);S.ref=null;if($('stab').checked){const b=[P.bx,P.by,P.bw,P.bh];S.ref=spec(b);S.ref.b=b}S.unitA=[];
+ S.bgP=await buildBg(P,t0,t1,25,f=>msg('Learning the empty tank… '+Math.round(f*100)+'%'));S.bgKey=key;await seek(keep);return P}
+async function testFrame(){if(!S.W||S.running)return;S.running=true;try{const P=await ensureBg(m=>$('prevMsg').textContent=m);if(!P||!S.bgP)return;
+ const o=curOff(),g=grab(P,o);
+ if(SH()){const N=Math.round(num('nFish'))||3,m=detectN(P,S.bgP,g,N,num('thr'),num('minA'),$('pol').value);S.prevBlobs={P,r:m.r,pts:m.pts,o};$('prevMsg').textContent=m.ok?`All ${N} fish found`:`${m.pts.length} of ${N} fish found on this frame`}
+ else{const r=detect(P,S.bgP,g,null,num('thr'),num('minA'),$('pol').value);S.prevBlobs={P,r,pts:r.best?[[r.best.x,r.best.y]]:[],o};
+ $('prevMsg').textContent=r.best?`Fish found (${r.blobs.length} candidate${r.blobs.length>1?'s':''})`:'No fish found on this frame'}}finally{S.running=false;draw()}}
+$('prev').onclick=testFrame;
+function drawBlobs(c){const{P,r,pts,o}=S.prevBlobs;c.save();c.translate(o[0],o[1]);const id=c.createImageData(P.pw,P.ph);for(let i=0;i<r.d.length;i++)if(r.d[i]){id.data[i*4]=255;id.data[i*4+1]=0;id.data[i*4+2]=140;id.data[i*4+3]=230}
+ const cv=document.createElement('canvas');cv.width=P.pw;cv.height=P.ph;cv.getContext('2d').putImageData(id,0,0);c.imageSmoothingEnabled=false;c.drawImage(cv,P.bx,P.by,P.bw,P.bh);c.imageSmoothingEnabled=true;
+ c.strokeStyle='#22c55e';c.lineWidth=Math.max(3,S.W/300);pts.forEach(p=>{c.beginPath();c.arc(p[0],p[1],Math.max(14,S.W/45),0,7);c.stroke()});c.restore()}
+
+/* ---------- tracking ---------- */
+$('run').onclick=async()=>{if(!S.W||S.running)return;saveCfg();S.running=true;S.stop=false;$('run').disabled=true;$('stop').hidden=false;vid.pause();
+ const msg=m=>$('runMsg').textContent=m,bar=f=>$('bar').style.width=(f*100).toFixed(1)+'%';
+ try{const P=await ensureBg(msg);if(!P||!S.bgP||S.stop){msg('Stopped.');return}
+  const t0=Math.min(num('t0')||0,vid.duration-0.5),t1=Math.min(vid.duration,t0+(num('dur')||300)),fps=+$('fps').value,N=Math.floor((t1-t0)*fps);
+  const thr=num('thr'),minA=num('minA'),pol=$('pol').value,tr=[];let prev=null,miss=0,lastU=0;const T0=performance.now();
+  await seek(t0);const snap=document.createElement('canvas');snap.width=S.W;snap.height=S.H;snap.getContext('2d').drawImage(vid,0,0);S.snap=snap;
+  const sh=SH(),NF=Math.round(num('nFish'))||3;let o=[0,0];
+  for(let i=0;i<N;i++){if(S.stop)break;const t=t0+i/fps;await seek(t);o=curOff();const g=grab(P,o);
+   if(sh){const m=detectN(P,S.bgP,g,NF,thr,minA,pol);if(!m.ok)miss++;tr.push([t,m.ok?1:0,m.pts]);prev=m.pts[0]||prev}
+   else{const r=detect(P,S.bgP,g,prev,thr,minA,pol);
+   if(r.best){prev=[r.best.x,r.best.y];tr.push([t,r.best.x,r.best.y,1])}else{miss++;tr.push([t,prev?prev[0]:NaN,prev?prev[1]:NaN,0])}}
+   const now=performance.now();if(now-lastU>120){lastU=now;bar(i/N);const el=(now-T0)/1000,eta=el/(i+1)*(N-i-1);
+    msg(`Frame ${i+1} of ${N} · ${mmss(t-t0)} of ${mmss(t1-t0)} · about ${mmss(eta)} left`);
+    sx.drawImage(vid,0,0);sx.save();sx.translate(o[0],o[1]);overlay(sx,false);sx.fillStyle='#e0115f';
+    if(sh){tr[tr.length-1][2].forEach(p=>{sx.beginPath();sx.arc(p[0],p[1],Math.max(8,S.W/90),0,7);sx.fill()})}
+    else{sx.strokeStyle='#22c55e';sx.lineWidth=Math.max(2,S.W/350);sx.beginPath();let f=true;
+    for(let k=Math.max(0,tr.length-fps*8);k<tr.length;k++){if(!Number.isFinite(tr[k][1]))continue;f?sx.moveTo(tr[k][1],tr[k][2]):sx.lineTo(tr[k][1],tr[k][2]);f=false}sx.stroke();
+    if(prev){sx.beginPath();sx.arc(prev[0],prev[1],Math.max(6,S.W/120),0,7);sx.fill()}}sx.restore()}}
+  bar(1);if(tr.filter(p=>sh?p[1]:p[3]).length<5){msg(sh?'All the fish were found in too few frames. Go back, press Test on this frame and adjust the threshold or the number of fish.':'The fish was not found. Go back, press Test on this frame and lower the threshold.');return}
+  S.track={mode:S.mode,fps,t0,pts:tr,nFish:NF,file:S.file,stopped:S.stop};msg((S.stop?'Stopped early. ':'Done. ')+(sh?`All ${NF} fish found in ${Math.round((1-miss/tr.length)*100)}% of frames.`:`Fish found in ${Math.round((1-miss/tr.length)*100)}% of frames.`));
+  recompute();step(4);$('res').hidden=false;$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})
+ }catch(e){msg('Tracking failed: '+e.message)}finally{S.running=false;$('run').disabled=false;$('stop').hidden=true}};
+$('stop').onclick=()=>{S.stop=true};
+
+/* ---------- metrics (pure) ---------- */
+function metrics(track,g,c){const fps=track.fps,dt=1/fps,pts=track.pts,n=pts.length;
+ let X=new Float64Array(n),Y=new Float64Array(n);const ok=[];
+ pts.forEach((p,i)=>{if(p[3]){const q=ap(g.toP,p[1],p[2]);X[i]=q[0];Y[i]=q[1];ok.push(i)}});
+ if(!ok.length)return null;
+ for(let i=0;i<ok[0];i++){X[i]=X[ok[0]];Y[i]=Y[ok[0]]}const L=ok[ok.length-1];for(let i=L+1;i<n;i++){X[i]=X[L];Y[i]=Y[L]}
+ for(let k=1;k<ok.length;k++){const a=ok[k-1],b=ok[k];for(let i=a+1;i<b;i++){const f=(i-a)/(b-a);X[i]=X[a]+(X[b]-X[a])*f;Y[i]=Y[a]+(Y[b]-Y[a])*f}}
+ const w=Math.max(0,Math.round(c.smooth*fps/2));if(w>0){const sm=A=>{const o=new Float64Array(n);for(let i=0;i<n;i++){let s=0,m=0;for(let j=Math.max(0,i-w);j<=Math.min(n-1,i+w);j++){s+=A[j];m++}o[i]=s/m}return o};X=sm(X);Y=sm(Y)}
+ for(let i=0;i<n;i++){Y[i]=clamp(Y[i],0,g.Ht);X[i]=clamp(X[i],xl(g,Y[i]),xr(g,Y[i]))}
+ let top=0,dist=0,lat=null,entries=0,ch=0,cv=0,zs=Y[0]<g.mid?1:0,vs=X[0]<g.vx?1:0;const zone=new Uint8Array(n);
+ for(let i=0;i<n;i++){const up=Y[i]<g.mid;zone[i]=up?1:0;if(up){top+=dt;if(lat===null)lat=i*dt}
+  if(i){dist+=Math.hypot(X[i]-X[i-1],Y[i]-Y[i-1])}
+  if(zs===0&&Y[i]<g.mid-c.hyst){zs=1;ch++;entries++}else if(zs===1&&Y[i]>g.mid+c.hyst){zs=0;ch++}
+  if(vs===0&&X[i]<g.vx-c.hyst){vs=1;cv++}else if(vs===1&&X[i]>g.vx+c.hyst){vs=0;cv++}}
+ const h=Math.max(1,Math.round(fps/4)),V=new Float64Array(n);
+ for(let i=0;i<n;i++){const a=Math.max(0,i-h),b=Math.min(n-1,i+h);V[i]=b>a?Math.hypot(X[b]-X[a],Y[b]-Y[a])/((b-a)*dt):0}
+ const frz=new Uint8Array(n);let fT=0,bouts=0;
+ for(let i=0;i<n;){if(V[i]<c.frzV){let j=i;while(j<n&&V[j]<c.frzV)j++;const a=Math.max(0,i-h),b=Math.min(n,j+h);if((b-a)*dt>=c.frzT){bouts++;for(let k=a;k<b;k++)frz[k]=1}i=j}else i++}
+ for(let i=0;i<n;i++)if(frz[i])fT+=dt;
+ const dur=n*dt,nx=c.nx,ny=c.ny,heat=new Float64Array(nx*ny);
+ for(let i=0;i<n;i++){const cx=Math.min(nx-1,Math.floor(X[i]/g.Wt*nx)),cy=Math.min(ny-1,Math.floor(Y[i]/g.Ht*ny));heat[cy*nx+cx]+=dt}
+ const vmax=Math.max(...V);
+ return{X,Y,V,zone,frz,heat,dur,top,bottom:dur-top,topPct:top/dur*100,lat:lat===null?dur:lat,entries,crossH:ch,crossV:cv,cross:ch+cv,dist,speed:dist/dur,
+  moveSpeed:dur-fT>0?dist/(dur-fT):0,vmax,frzT:fT,bouts,found:ok.length/n*100,n}}
+function hullArea(p){if(p.length<3)return 0;const q=[...p].sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+ for(const v of q){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],v)<=0)lo.pop();lo.push(v)}for(const v of q.reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],v)<=0)up.pop();up.push(v)}
+ const h=lo.slice(0,-1).concat(up.slice(0,-1));let a=0;for(let i=0;i<h.length;i++){const j=(i+1)%h.length;a+=h[i][0]*h[j][1]-h[j][0]*h[i][1]}return Math.abs(a)/2}
+function metricsShoal(track,g,c){const fps=track.fps,dt=1/fps,fr=track.pts,n=fr.length,N=track.nFish;
+ const IID=new Float64Array(n).fill(NaN),NND=new Float64Array(n).fill(NaN),FND=new Float64Array(n).fill(NaN),AREA=new Float64Array(n).fill(NaN),coh=new Int8Array(n).fill(-1),P=[],heat=new Float64Array(c.nx*c.ny);
+ let used=0,cohN=0,sI=0,sN=0,sF=0,sA=0,cd=0,cpairs=0,last=null,maxNN=0;
+ for(let i=0;i<n;i++){if(!fr[i][1]){P.push(null);continue}const p=fr[i][2].map(q=>{const r=ap(g.toP,q[0],q[1]);return[clamp(r[0],0,g.Wt),clamp(r[1],0,g.Ht)]});P.push(p);used++;
+  let s=0,m=0;const nn=p.map(()=>1e9),fn=p.map(()=>0);for(let a=0;a<p.length;a++)for(let b=a+1;b<p.length;b++){const d=Math.hypot(p[a][0]-p[b][0],p[a][1]-p[b][1]);s+=d;m++;nn[a]=Math.min(nn[a],d);nn[b]=Math.min(nn[b],d);fn[a]=Math.max(fn[a],d);fn[b]=Math.max(fn[b],d)}
+  IID[i]=s/m;NND[i]=mean(nn);FND[i]=mean(fn);AREA[i]=hullArea(p);const mx=Math.max(...nn);coh[i]=mx<=c.shoalD?1:0;cohN+=coh[i];sI+=IID[i];sN+=NND[i];sF+=FND[i];sA+=AREA[i];
+  const ce=[mean(p.map(q=>q[0])),mean(p.map(q=>q[1]))];if(last&&fr[i-1]&&fr[i-1][1]){cd+=Math.hypot(ce[0]-last[0],ce[1]-last[1]);cpairs++}last=ce;
+  p.forEach(q=>{const cx=Math.min(c.nx-1,Math.floor(q[0]/g.Wt*c.nx)),cy=Math.min(c.ny-1,Math.floor(q[1]/g.Ht*c.ny));heat[cy*c.nx+cx]+=dt})}
+ if(!used)return null;const dur=n*dt,ut=used*dt;
+ return{shoal:1,P,IID,NND,FND,AREA,coh,heat,n,N,dur,iid:sI/used,nnd:sN/used,fnd:sF/used,area:sA/used,inShoalPct:cohN/used*100,inShoal:cohN/used*dur,found:used/n*100,cspeed:cpairs?cd/(cpairs*dt):0,
+  vmaxD:Math.max(...Array.from(IID).filter(Number.isFinite),c.shoalD)}}
+function cfgNow(){return{shoalD:num('shoalD')||7,smooth:Math.max(0,num('smooth')||0),hyst:Math.max(0,num('hyst')||0),frzV:num('frzV')||0.5,frzT:num('frzT')||2,nx:clamp(Math.round(num('nx')),4,40),ny:clamp(Math.round(num('ny')),3,30)}}
+['frzV','frzT','hyst','smooth','nx','ny'].forEach(id=>$(id).addEventListener('change',()=>{saveCfg();if(S.res)recompute()}));
+
+/* ---------- results view ---------- */
+function recompute(){if(!S.track)return;S.geo=geo();S.res=S.track.mode==='shoal'?metricsShoal(S.track,S.geo,cfgNow()):metrics(S.track,S.geo,cfgNow());if(!S.res)return;renderRes()}
+function renderShoal(){const r=S.res,g=S.geo,id=$('fishId').value||'Shoal',grp=$('group').value||'No group',c=cfgNow();
+ $('rTitle').textContent=id;$('rSub').textContent=`${grp} · ${r.N} fish · ${mmss(r.dur)} analysed · all fish found in ${Math.round(r.found)}% of frames`;
+ $('headline').textContent=`${id} stayed together as a shoal ${Math.round(r.inShoalPct)}% of the time, ${fmt(r.iid,1)} cm apart on average`;
+ const card=(lab,val,sub,k)=>`<div class="stat${k?' k':''}"><span>${lab}</span><b>${val}</b><span>${sub}</span></div>`;
+ $('stats').innerHTML=card('Inter-fish distance',fmt(r.iid,2),'cm, mean of all pairs',1)+card('Nearest neighbour',fmt(r.nnd,2),'cm, mean distance to closest fish')
+  +card('Farthest neighbour',fmt(r.fnd,2),'cm, mean distance to farthest fish')+card('Time in shoal',fmt(r.inShoalPct,1)+'%',`${fmt(r.inShoal,1)} s with every fish within ${c.shoalD} cm of another`,1);
+ const mi=[['Shoal area',fmt(r.area,1)+' cm²'],['Shoal speed',fmt(r.cspeed,2)+' cm/s'],['Frames with all fish',fmt(r.found,0)+'%'],['Fish',r.N],['Tank',`${g.Wt} × ${g.Ht} cm`],['Shoal distance',c.shoalD+' cm']];
+ $('mini').innerHTML=mi.map(m=>`<div><span>${m[0]}</span><b>${esc(m[1])}</b></div>`).join('');drawFigs();drawTL();draw()}
+function renderRes(){if(S.res.shoal)return renderShoal();const r=S.res,g=S.geo,id=$('fishId').value||'Fish',grp=$('group').value||'No group';
+ $('rTitle').textContent=id;$('rSub').textContent=`${grp} · ${mmss(r.dur)} analysed · fish found in ${Math.round(r.found)}% of frames`;
+ $('headline').textContent=`${id} spent ${Math.round(r.topPct)}% of the time in the upper half and froze for ${fmt(r.frzT,0)} s`;
+ const card=(lab,val,sub,k,extra='')=>`<div class="stat${k?' k':''}"><span>${lab}</span><b>${val}</b><span>${sub}</span>${extra}</div>`;
+ $('stats').innerHTML=card('Time in upper half',fmt(r.top,1)+' s',`lower half ${fmt(r.bottom,1)} s`,1,`<div class="split" title="upper share"><i style="width:${r.topPct.toFixed(1)}%"></i></div>`)
+  +card('Average speed',fmt(r.speed,2),'cm/s over the whole session')
+  +card('Line crossings',String(r.cross),`midline ${r.crossH} · centre line ${r.crossV}`)
+  +card('Freezing',fmt(r.frzT,1)+' s',`${r.bouts} bout${r.bouts===1?'':'s'} of at least ${cfgNow().frzT} s`,1);
+ const mi=[['Distance travelled',fmt(r.dist,1)+' cm'],['Speed while moving',fmt(r.moveSpeed,2)+' cm/s'],['Time to first reach upper half',fmt(r.lat,1)+' s'],['Entries into upper half',r.entries],['Upper half share',fmt(r.topPct,1)+'%'],['Top speed',fmt(r.vmax,2)+' cm/s'],['Fish found in frames',fmt(r.found,0)+'%'],['Tank',`${g.Wt} × ${g.Ht} cm`]];
+ $('mini').innerHTML=mi.map(m=>`<div><span>${m[0]}</span><b>${esc(m[1])}</b></div>`).join('');
+ drawFigs();drawTL();draw()}
+function jet(t){const c=[[0,0,180],[0,90,255],[0,200,255],[60,230,120],[250,230,0],[255,120,0],[230,0,0]];const f=clamp(t,0,1)*(c.length-1),i=Math.min(c.length-2,Math.floor(f)),u=f-i;return`rgb(${c[i].map((v,k)=>Math.round(v+(c[i+1][k]-v)*u)).join()})`}
+function drawFigs(){const r=S.res,g=S.geo,W=S.W,H=S.H,cvs=[$('cTraj'),$('cHeat')];cvs.forEach(c=>{c.width=W;c.height=H;c.getContext('2d').drawImage(S.snap||vid,0,0,W,H)});
+ const L=Math.max(2,W/420);let c=cvs[0].getContext('2d');overlay(c,false);
+ if(r.shoal){c.fillStyle='rgba(34,224,94,.45)';const R=Math.max(2.5,W/260);r.P.forEach(p=>p&&p.forEach(q=>{const a=ap(g.toI,...q);c.beginPath();c.arc(...a,R,0,7);c.fill()}));
+  const idx=r.P.map((p,i)=>p?i:-1).filter(i=>i>=0),K=Math.min(6,idx.length);c.strokeStyle='#e0115f';c.lineWidth=L;c.fillStyle='#e0115f';
+  for(let k=0;k<K;k++){const p=r.P[idx[Math.floor((k+.5)*idx.length/K)]].map(q=>ap(g.toI,...q));for(let a=0;a<p.length;a++)for(let b=a+1;b<p.length;b++){c.beginPath();c.moveTo(...p[a]);c.lineTo(...p[b]);c.stroke()}
+   p.forEach(q=>{c.beginPath();c.arc(...q,R*2,0,7);c.fill()})}}
+ else{c.strokeStyle='#22e05e';c.lineWidth=L*1.3;c.lineJoin='round';c.beginPath();
+ for(let i=0;i<r.n;i++){const p=ap(g.toI,r.X[i],r.Y[i]);i?c.lineTo(...p):c.moveTo(...p)}c.stroke();
+ const s=ap(g.toI,r.X[0],r.Y[0]),e=ap(g.toI,r.X[r.n-1],r.Y[r.n-1]),R=Math.max(6,W/110);
+ c.fillStyle='#fff';c.beginPath();c.arc(...s,R,0,7);c.fill();c.fillStyle='#e0115f';c.beginPath();c.arc(...e,R,0,7);c.fill();
+ c.font=`700 ${Math.round(R*2.2)}px "Red Hat Text",sans-serif`;c.textBaseline='middle';c.lineWidth=R*.5;c.strokeStyle='#000';
+ [['start',s],['end',e]].forEach(([t,p])=>{c.strokeText(t,p[0]+R*1.6,p[1]);c.fillStyle='#fff';c.fillText(t,p[0]+R*1.6,p[1])})}
+ c=cvs[1].getContext('2d');c.save();c.beginPath();S.q.forEach((p,k)=>k?c.lineTo(...p):c.moveTo(...p));c.closePath();c.clip();const nx=cfgNow().nx,ny=cfgNow().ny,mx=Math.max(...r.heat)||1;
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x0=g.Wt*i/nx,x1=g.Wt*(i+1)/nx,y0=g.Ht*j/ny,y1=g.Ht*(j+1)/ny,yc=(y0+y1)/2;
+  if(x1<xl(g,yc)||x0>xr(g,yc))continue;const v=r.heat[j*nx+i];
+  const poly=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(p=>ap(g.toI,...p));
+  c.fillStyle=v>0?jet(Math.sqrt(v/mx)):'rgba(255,255,255,.88)';c.beginPath();poly.forEach((p,k)=>k?c.lineTo(...p):c.moveTo(...p));c.closePath();c.fill();
+  c.strokeStyle='rgba(40,40,40,.7)';c.lineWidth=Math.max(1,W/900);c.stroke()}
+ c.restore();overlay(c,false)}
+function drawTL(){const cv=$('tl'),r=S.res,w=cv.clientWidth||800,h=150,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext('2d');c.scale(dpr,dpr);
+ if(r.shoal){const ink=getComputedStyle(document.body).color,pad=34,ph=h-40,vm=r.vmaxD*1.05,X=i=>pad+(w-pad-8)*i/(r.n-1||1),Y=v=>4+ph-(v/vm)*ph,sd=cfgNow().shoalD;c.clearRect(0,0,w,h);
+  [[r.IID,'#e0115f'],[r.NND,'#3b82f6']].forEach(([A,col])=>{c.strokeStyle=col;c.lineWidth=1.5;c.beginPath();let f=true;for(let i=0;i<r.n;i++){if(!Number.isFinite(A[i])){f=true;continue}f?c.moveTo(X(i),Y(A[i])):c.lineTo(X(i),Y(A[i]));f=false}c.stroke()});
+  c.strokeStyle=ink;c.setLineDash([4,4]);c.beginPath();c.moveTo(pad,Y(sd));c.lineTo(w-8,Y(sd));c.stroke();c.setLineDash([]);
+  for(let i=0;i<r.n;i++){c.fillStyle=r.coh[i]===1?'#e0115f':r.coh[i]===0?'rgba(59,130,246,.35)':'rgba(128,128,128,.6)';c.fillRect(X(i),ph+10,(w-pad)/r.n+.6,10)}
+  c.fillStyle=ink;c.font='13px "Red Hat Text",sans-serif';c.textBaseline='top';c.fillText(fmt(vm,0)+' cm',2,2);c.fillText('0',pad-12,ph-8);
+  c.textBaseline='bottom';c.fillText('0:00',pad,h);const e=mmss(r.dur);c.fillText(e,w-8-c.measureText(e).width,h);return}
+ const ink=getComputedStyle(document.body).color,pad=34,ph=h-40,vm=Math.max(r.vmax,1);c.clearRect(0,0,w,h);const X=i=>pad+(w-pad-8)*i/(r.n-1||1);
+ c.fillStyle='rgba(128,128,128,.28)';for(let i=0;i<r.n;i++)if(r.frz[i])c.fillRect(X(i),4,(w-pad)/r.n+.6,ph);
+ c.strokeStyle='#e0115f';c.lineWidth=1.5;c.beginPath();for(let i=0;i<r.n;i++){const y=4+ph-(r.V[i]/vm)*ph;i?c.lineTo(X(i),y):c.moveTo(X(i),y)}c.stroke();
+ for(let i=0;i<r.n;i++){c.fillStyle=r.zone[i]?'#e0115f':'#3b82f6';c.fillRect(X(i),ph+10,(w-pad)/r.n+.6,10)}
+ c.fillStyle=ink;c.font='13px "Red Hat Text",sans-serif';c.textBaseline='top';c.fillText(fmt(vm,1)+' cm/s',2,2);c.fillText('0',pad-12,ph-8);
+ c.textBaseline='bottom';c.fillText('0:00',pad,h);const e=mmss(r.dur);c.fillText(e,w-8-c.measureText(e).width,h)}
+new ResizeObserver(()=>{if(S.res&&!$('res').hidden)drawTL()}).observe($('tl'));
+$('fishId').addEventListener('input',()=>{if(S.res)renderRes()});$('group').addEventListener('change',()=>{saveCfg();if(S.res)renderRes()});
+
+/* ---------- downloads ---------- */
+let dl=null;
+const inClaude=!!(window.claude&&window.claude.use);
+function anchorSave(name,data){const b=data instanceof Blob?data:new Blob([data],{type:'text/plain'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Saved '+name)}
+async function save(name,data){if(!inClaude)return anchorSave(name,data);try{if(!dl)throw{code:'unavailable'};await dl.save({filename:name,data});toast('Saved '+name)}
+ catch(e){if(e&&e.code==='declined')return;if(typeof data==='string'){try{await navigator.clipboard.writeText(data);toast('Downloads are not available here, so the data was copied instead');return}catch(_){}}
+  toast('Could not save the file here. Open the page in a browser on a computer.')}}
+function trackCSV(r,dt){const rows=['time_s,x_cm,y_cm_from_surface,zone,speed_cm_s,freezing'];for(let i=0;i<r.n;i++)rows.push([(i*dt).toFixed(2),r.X[i].toFixed(2),r.Y[i].toFixed(2),r.zone[i]?'upper':'lower',r.V[i].toFixed(2),r.frz[i]].join(','));return rows.join('\n')}
+const safe=s=>String(s||'fish').replace(/[^\w.-]+/g,'_').slice(0,40);
+function shoalCSV(r,dt){const N=r.N,rows=[['time_s','all_fish_found',...Array.from({length:N},(_,i)=>[`fish${i+1}_x_cm`,`fish${i+1}_y_cm`]).flat(),'inter_fish_cm','nearest_cm','farthest_cm','shoal_area_cm2','in_shoal'].join(',')];
+ for(let i=0;i<r.n;i++){const p=r.P[i];rows.push([(i*dt).toFixed(2),p?1:0,...(p?p.flat().map(v=>v.toFixed(2)):Array(N*2).fill('')),...[r.IID,r.NND,r.FND,r.AREA].map(A=>Number.isFinite(A[i])?A[i].toFixed(2):''),r.coh[i]<0?'':r.coh[i]].join(','))}return rows.join('\n')}
+$('dlTrack').onclick=()=>S.res&&save(safe($('fishId').value)+'_track.csv',S.res.shoal?shoalCSV(S.res,1/S.track.fps):trackCSV(S.res,1/S.track.fps));
+$('dlPng').onclick=()=>{if(!S.res)return;const a=$('cTraj'),b=$('cHeat'),c=document.createElement('canvas'),gap=20;c.width=a.width*2+gap;c.height=a.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(a,0,0);x.drawImage(b,a.width+gap,0);c.toBlob(bl=>bl&&save(safe($('fishId').value)+'_trajectory_heatmap.png',bl),'image/png')};
+
+/* ---------- records ---------- */
+const COLS_N=[['top','Time in upper half (s)',1],['bottom','Time in lower half (s)',1],['topPct','Upper half (%)',1],['speed','Average speed (cm/s)',2],['cross','Line crossings (total)',0],['crossH','Midline crossings',0],['crossV','Centre line crossings',0],['frzT','Freezing time (s)',1],['bouts','Freezing bouts',0],['dist','Distance (cm)',1],['moveSpeed','Speed while moving (cm/s)',2],['lat','Latency to upper half (s)',1],['entries','Entries into upper half',0],['found','Fish found (%)',0],['dur','Duration (s)',1]];
+const COLS_S=[['iid','Inter-fish distance (cm)',2],['nnd','Nearest neighbour distance (cm)',2],['fnd','Farthest neighbour distance (cm)',2],['area','Shoal area (cm2)',1],['inShoalPct','Time in shoal (%)',1],['inShoal','Time in shoal (s)',1],['cspeed','Shoal speed (cm/s)',2],['found','Frames with all fish (%)',0],['dur','Duration (s)',1]];
+const cols=()=>SH()?COLS_S:COLS_N,mine=()=>S.recs.filter(r=>(r.test||'ntt')===S.mode),TAG=()=>SH()?'Shoaling':'NTT';
+let db=null,uid=null;
+function packTrack(r){if(r.shoal)return r.P.map(p=>p?p.map(q=>q.map(v=>Math.round(v*100)/100).join(',')).join('|'):'').join(';');let s='';for(let i=0;i<r.n;i++)s+=(Math.round(r.X[i]*100)/100)+','+(Math.round(r.Y[i]*100)/100)+';';return s}
+$('save').onclick=async()=>{if(!S.res)return;const r=S.res,id=($('fishId').value||'Fish').trim(),grp=($('group').value||'No group').trim();
+ const rec={test:S.mode,nFish:r.N||1,rid:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fish:id,group:grp,file:S.file,saved:new Date().toLocaleString(),fps:S.track.fps,
+  tank:{Wt:S.geo.Wt,Wb:S.geo.Wb,Ht:S.geo.Ht,mid:S.geo.mid,vx:S.geo.vx},settings:cfgNow(),m:Object.fromEntries(cols().map(c=>[c[0],+(+r[c[0]]).toFixed(4)])),track:packTrack(r)};
+ const ix=S.recs.findIndex(x=>x.fish===id&&x.group===grp&&(x.test||'ntt')===S.mode);if(ix>=0){rec.rid=S.recs[ix].rid;S.recs[ix]=rec}else S.recs.push(rec);
+ renderRecs();await persist(rec);$('saveMsg').textContent=ix>=0?`Replaced the earlier result for ${id}.`:`${id} added to the table below.`};
+async function persist(rec){if(db&&uid){try{await db.collection('data/users/'+uid).doc(rec.rid).set(rec);return}catch(e){$('storeMsg').textContent='Could not save online ('+(e.code||'error')+'); kept in this browser instead.'}}
+ try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
+async function removeRec(rid){S.recs=S.recs.filter(r=>r.rid!==rid);renderRecs();if(db&&uid){try{await db.collection('data/users/'+uid).doc(rid).delete()}catch(e){}}try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
+$('tbl').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;const r=S.recs.find(x=>x.rid===b.dataset.del);
+ if(b.dataset.armed){removeRec(b.dataset.del)}else{b.dataset.armed=1;b.textContent='Confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},3000)}});
+$('tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-g]');if(!i)return;const r=S.recs.find(x=>x.rid===i.dataset.g);if(!r)return;r.group=i.value.trim()||'No group';renderCharts();persist(r)});
+const TBL={ntt:[['Upper, s','top',1],['Lower, s','bottom',1],['Speed, cm/s','speed',2],['Crossings','cross',0],['Freezing, s','frzT',1],['Bouts','bouts',0],['Distance, cm','dist',0]],
+ shoal:[['Inter-fish, cm','iid',2],['Nearest, cm','nnd',2],['Farthest, cm','fnd',2],['Area, cm²','area',1],['In shoal, %','inShoalPct',1],['Fish','_n',0]]};
+function renderRecs(){const tb=$('tbl').tBodies[0],tc=TBL[S.mode],L=mine();
+ $('tbl').tHead.innerHTML=`<tr><th>${SH()?'Trial':'Fish'}</th><th>Group</th>${tc.map(c=>`<th>${c[0]}</th>`).join('')}<th></th></tr>`;
+ tb.innerHTML=L.length?L.map(r=>`<tr><td>${esc(r.fish)}</td><td><input type="text" list="groups" data-g="${esc(r.rid)}" value="${esc(r.group)}" aria-label="Group for ${esc(r.fish)}"></td>${tc.map(c=>`<td>${c[1]==='_n'?esc(r.nFish):fmt(r.m[c[1]],c[2])}</td>`).join('')}<td><button data-del="${esc(r.rid)}">Delete</button></td></tr>`).join('')
+  :`<tr><td colspan="${tc.length+3}" class="note">Nothing saved yet. Track a video and press Save to results table.</td></tr>`;
+ const ng=groups().length;$('storeMsg').textContent=L.length?`${L.length} ${SH()?'trial':'fish'}${L.length===1?'':'s'} in ${ng} group${ng===1?'':'s'}`+(db&&uid?', saved to your account.':', saved in this browser.'):'Saved results appear here.';
+ renderCharts()}
+function groups(){const o=[];mine().forEach(r=>{if(!o.includes(r.group))o.push(r.group)});return o}
+function mean(a){return a.reduce((s,v)=>s+v,0)/a.length}function sd(a){if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1))}
+function gammaln(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,.1208650973866179e-2,-.5395239384953e-5];let y=x,t=x+5.5;t-=(x+.5)*Math.log(t);let s=1.000000000190015;for(const v of c)s+=v/++y;return-t+Math.log(2.5066282746310005*s/x)}
+function betacf(a,b,x){let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<1e-30)d=1e-30;d=1/d;let h=d;
+ for(let m=1;m<=200;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;h*=d*c;
+  aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-7)break}return h}
+function ibeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(gammaln(a+b)-gammaln(a)-gammaln(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b}
+function anova(gs){const all=gs.flat(),k=gs.length,N=all.length;if(k<2||N-k<1||gs.some(g=>!g.length))return null;const gm=mean(all);
+ let ssb=0,ssw=0;gs.forEach(g=>{const m=mean(g);ssb+=g.length*(m-gm)**2;g.forEach(v=>ssw+=(v-m)**2)});const d1=k-1,d2=N-k;if(ssw===0)return{F:NaN,p:NaN,d1,d2,flat:1};const F=(ssb/d1)/(ssw/d2);
+ return{F,p:ibeta(d2/(d2+d1*F),d2/2,d1/2),d1,d2}}
+const PAL=['#0b1f4b','#e0115f','#0891b2','#7c3aed','#ea580c','#15803d','#64748b','#b45309'];
+function renderCharts(){const gs=groups(),box=$('charts');if(!mine().length){box.innerHTML='';return}
+ const show=SH()?[['iid','Inter-fish distance','cm'],['nnd','Nearest neighbour distance','cm'],['fnd','Farthest neighbour distance','cm'],['area','Shoal area','cm²'],['inShoalPct','Time in shoal','%'],['cspeed','Shoal speed','cm/s']]:[['top','Time in upper half','s'],['speed','Average speed','cm/s'],['cross','Line crossings','count'],['frzT','Freezing time','s'],['dist','Distance travelled','cm'],['lat','Latency to upper half','s']];
+ box.innerHTML=show.map(([k,t,u])=>{const data=gs.map(g=>mine().filter(r=>r.group===g).map(r=>r.m[k]).filter(Number.isFinite));const a=anova(data);
+  const ms=data.map(mean),sds=data.map(sd),mx=Math.max(...data.flat(),...ms.map((m,i)=>m+sds[i]))*1.1||1;
+  const W=320,H=210,l=40,b=40,cw=(W-l-8)/gs.length,y=v=>H-b-(v/mx)*(H-b-14);
+  let s=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(t)} by group">`;
+  [0,.5,1].forEach(f=>{const v=mx*f,yy=y(v);s+=`<line x1="${l}" x2="${W-4}" y1="${yy}" y2="${yy}" stroke="currentColor" stroke-opacity=".15"/><text x="${l-5}" y="${yy+4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(v,v<10?1:0)}</text>`});
+  gs.forEach((g,i)=>{const cx=l+cw*i+cw/2,bw=Math.min(46,cw*.55),col=PAL[i%PAL.length];
+   s+=`<rect x="${cx-bw/2}" y="${y(ms[i])}" width="${bw}" height="${H-b-y(ms[i])}" fill="${col}" opacity=".85"/>`;
+   if(sds[i])s+=`<line x1="${cx}" x2="${cx}" y1="${y(ms[i]+sds[i])}" y2="${y(Math.max(0,ms[i]-sds[i]))}" stroke="currentColor" stroke-width="1.5"/><line x1="${cx-6}" x2="${cx+6}" y1="${y(ms[i]+sds[i])}" y2="${y(ms[i]+sds[i])}" stroke="currentColor" stroke-width="1.5"/>`;
+   data[i].forEach((v,j)=>{s+=`<circle cx="${cx+(j%2?1:-1)*(3+(j%5)*2)}" cy="${y(v)}" r="3" fill="var(--panel)" stroke="currentColor"/>`});
+   const lab=g.length>12?g.slice(0,11)+'…':g;s+=`<text x="${cx}" y="${H-b+15}" font-size="11" text-anchor="middle" fill="currentColor">${esc(lab)}</text><text x="${cx}" y="${H-b+29}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">n=${data[i].length}</text>`});
+  s+='</svg>';const pt=a&&a.flat?'No variation within groups, so no ANOVA':a?(a.p<0.001?'p < 0.001':'p = '+a.p.toFixed(3))+` · F(${a.d1}, ${a.d2}) = ${a.F.toFixed(2)}`:'Needs 2+ groups with 2+ results each for ANOVA';
+  return`<div class="chart panel"><h3>${t} <span class="note">${u}</span></h3>${s}<p${a&&!a.flat&&a.p<0.05?' style="color:var(--acc);font-weight:700"':''}>${pt}</p></div>`}).join('')}
+function summaryRows(){return[[SH()?'Trial':'Fish','Group',...(SH()?['Number of fish']:[]),'File','Saved',...cols().map(c=>c[1])],...mine().map(r=>[r.fish,r.group,...(SH()?[r.nFish]:[]),r.file,r.saved,...cols().map(c=>+(+r.m[c[0]]).toFixed(c[2]+1))])]}
+const toCSV=rows=>rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n');
+$('dlCsv').onclick=()=>mine().length?save(TAG()+'_summary.csv',toCSV(summaryRows())):toast('No fish saved yet');
+$('cpCsv').onclick=async()=>{if(!mine().length)return toast('No fish saved yet');try{await navigator.clipboard.writeText(summaryRows().map(r=>r.join('\t')).join('\n'));toast('Copied; paste into Excel or Prism')}catch(e){toast('Copy was blocked by the browser')}};
+function loadX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+$('dlXlsx').onclick=async()=>{if(!mine().length)return toast('No fish saved yet');try{await loadX()}catch(e){return toast('Could not load the Excel library; use Summary CSV')}
+ const X=window.XLSX,wb=X.utils.book_new();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(summaryRows()),SH()?'Per trial':'Per fish');const COLS=cols();
+ const gs=groups(),gr=[['Group','n',...COLS.flatMap(c=>[c[1]+' mean',c[1]+' SD'])]];gs.forEach(g=>{const rs=mine().filter(r=>r.group===g);gr.push([g,rs.length,...COLS.flatMap(c=>{const v=rs.map(r=>+r.m[c[0]]);return[+mean(v).toFixed(3),+sd(v).toFixed(3)]})])});
+ X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(gr),'Group mean SD');
+ const an=[['Measure','F','df between','df within','p']];COLS.forEach(c=>{const a=anova(gs.map(g=>mine().filter(r=>r.group===g).map(r=>+r.m[c[0]])));an.push([c[1],a&&!a.flat?+a.F.toFixed(3):'',a?a.d1:'',a?a.d2:'',a&&!a.flat?+a.p.toPrecision(3):''])});
+ X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(an),'ANOVA');
+ const used=new Set();mine().forEach(r=>{let nm=('Track '+r.fish).replace(/[\\\/\?\*\[\]:]/g,'_').slice(0,28),k=2;while(used.has(nm))nm=nm.slice(0,25)+'_'+k++;used.add(nm);
+  if(r.test==='shoal'){const dt=1/r.fps,rows=[['time_s',...Array.from({length:r.nFish},(_,i)=>[`fish${i+1}_x_cm`,`fish${i+1}_y_cm`]).flat()]];r.track.split(';').forEach((f,i)=>rows.push([+(i*dt).toFixed(2),...(f?f.split('|').flatMap(q=>q.split(',').map(Number)):[])]));X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),nm);return}
+  const rows=[['time_s','x_cm','y_cm_from_surface','zone']],dt=1/r.fps,mid=r.tank.mid;r.track.split(';').filter(Boolean).forEach((p,i)=>{const[x,y]=p.split(',').map(Number);rows.push([+(i*dt).toFixed(2),x,y,y<mid?'upper':'lower'])});
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),nm)});
+ const out=X.write(wb,{bookType:'xlsx',type:'array'});save(TAG()+'_results.xlsx',new Blob([out]))};
+$('nextFish').onclick=()=>{$('fishId').value='';S.track=null;S.res=null;$('res').hidden=true;step(1);$('fileIn').click()};
+
+/* ---------- boot ---------- */
+try{S.recs=JSON.parse(localStorage.getItem('ntt.recs')||'[]')}catch(e){S.recs=[]}
+setMode(S.mode,false);step(1);
+(async()=>{try{if(!window.claude?.use)return;dl=await claude.use('downloads');
+ const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);if(!d||!u)return;const id=await u.id();if(!id)return;db=d;uid=id;
+ const timer=setTimeout(()=>$('storeMsg').textContent='Your saved fish could not be reached yet; showing those kept in this browser.',10000);
+ const snap=await db.collection('data/users/'+uid).get();clearTimeout(timer);
+ const online=snap.docs.map(s=>({...s.data()}));const ids=new Set(online.map(r=>r.rid));const local=S.recs.filter(r=>!ids.has(r.rid));
+ S.recs=[...online,...local].sort((a,b)=>String(a.rid).localeCompare(String(b.rid)));renderRecs();for(const r of local)await persist(r)}catch(e){}})();
+window.NTT={S,metrics,metricsShoal,geo,anova,homog,ap,offsetTo,spec,setMode};
+}
+</script>
+</body>
+</html>
