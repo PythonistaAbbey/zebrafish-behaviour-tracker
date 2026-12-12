@@ -2,104 +2,122 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06284d">
 <title>Zebrafish behaviour tracker</title>
-<meta name="claude:search" content="A browser tool that tracks zebrafish in test videos: the novel tank test filmed from the front with one fish, and the shoaling test filmed from above with a small group. You load or record a video, drag the tank corners into place, and it measures time in upper and lower halves, speed, line crossings and freezing, or inter-fish, nearest and farthest neighbour distance, shoal area and time in shoal, with plots, heatmaps, group comparison and CSV or Excel export. Similar to ToxTrac or EthoVision.">
+<meta name="claude:search" content="A browser tool that tracks zebrafish in test videos: the novel tank test filmed from the front with one fish, and the shoaling test filmed from above with a small group. You load or record a video, drag the tank corners into place, and it measures time in upper and lower halves, speed, line crossings and freezing, or inter-fish, nearest and farthest neighbour distance, shoal area and time in shoal, with plots, heatmaps, group comparison and CSV or Excel export, on frosted-glass panels over a deep underwater blue backdrop. Similar to ToxTrac or EthoVision.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1a3a);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#55607a,#9aa6c4);--line:light-dark(#d6dbe7,#24315a);--band:#0b1f4b;--acc:#e0115f;--fish:#22c55e;--field:light-dark(#f5f7fb,#0a1430)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--ink:#eef6ff;--mute:#a9bfd6;--line:rgba(255,255,255,.16);--glass:rgba(255,255,255,.075);--glass2:rgba(255,255,255,.12);--field:rgba(4,20,40,.45);--acc:#ff4d8d;--acc2:#5eead4;--band:#06213f;--panel:#0b2a4a;--shadow:0 10px 40px rgba(0,8,25,.45)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+body{color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;min-height:100vh;background:#041a33;
+ background-image:radial-gradient(60vw 50vw at 8% 0%,rgba(56,189,248,.35),transparent 60%),radial-gradient(50vw 40vw at 100% 18%,rgba(94,234,212,.22),transparent 60%),radial-gradient(60vw 60vw at 70% 100%,rgba(255,77,141,.18),transparent 60%),linear-gradient(180deg,#06284d 0%,#041a33 55%,#020d1d 100%);background-attachment:fixed}
 h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
-h1{font-size:clamp(30px,4.4vw,46px);font-weight:700}
+h1{font-size:clamp(28px,4.4vw,48px);font-weight:700;letter-spacing:-.01em}
 h2{font-size:clamp(22px,2.6vw,30px);font-weight:700;margin-bottom:14px}
-h3{font-size:17px;font-weight:700;margin-bottom:8px}
-.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+h3{font-size:17px;font-weight:700;margin-bottom:10px}
+.band{padding-block:clamp(16px,3vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
-header.band{background:var(--band);color:#fff;padding-bottom:22px}
-header p{margin:8px 0 0;max-width:68ch;color:#c9d3ee}
-.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff}
+header.band{padding-bottom:8px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:52px;height:52px;flex:none;filter:drop-shadow(0 6px 16px rgba(94,234,212,.35))}
+header p{margin:10px 0 0;max-width:68ch;color:var(--mute)}
+.glass,.panel,.stat,.steps,.toast{background:var(--glass);border:1px solid var(--line);-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.12)}
+.steps{position:sticky;top:8px;z-index:20;display:flex;gap:6px;margin-top:18px;padding:6px;border-radius:16px;overflow-x:auto;scrollbar-width:none;background:rgba(6,33,63,.55)}
+.steps::-webkit-scrollbar{display:none}
+.steps button{flex:1 0 auto;background:transparent;border:0;color:var(--mute);box-shadow:none;border-radius:11px;white-space:nowrap}
+.steps button[aria-current=true]{background:linear-gradient(135deg,rgba(94,234,212,.9),rgba(56,189,248,.9));color:#032036;font-weight:700}
+.seg{display:flex;gap:6px;flex-wrap:wrap;padding:4px;border-radius:12px;background:var(--field);border:1px solid var(--line)}
+.seg button{flex:1 1 140px;border:0;background:transparent;box-shadow:none}
+.seg button[aria-pressed=true]{background:linear-gradient(135deg,rgba(94,234,212,.9),rgba(56,189,248,.9));color:#032036;font-weight:700}
 body[data-mode=shoal] .ntt,body[data-mode=ntt] .sh{display:none!important}
-.chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink)}.chk input{width:22px;height:22px;accent-color:var(--acc)}
-.steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.steps button{background:transparent;color:#fff;border:1px solid #3a4f86}
-.steps button[aria-current=true]{background:#fff;color:var(--band);border-color:#fff}
-button,.btn{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center}
-button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink)}.chk input{width:22px;height:22px;accent-color:var(--acc2)}
+button,.btn{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-content:center;transition:background .15s,transform .15s}
+button:hover,.btn:hover{background:rgba(255,255,255,.18)}
+button:active{transform:scale(.98)}
+button.pri,.btn.pri{background:linear-gradient(135deg,#ff4d8d,#ff7a59);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(255,77,141,.35)}
 button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
-.work{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--acc2);outline-offset:2px}
+.work{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:20px;align-items:start}
 @media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
-.stage{background:#000;border-radius:12px;overflow:hidden;position:relative;aspect-ratio:16/10;display:grid;place-items:center}
+.stage{background:rgba(0,0,0,.55);border:1px solid var(--line);border-radius:20px;overflow:hidden;position:relative;aspect-ratio:16/10;max-height:78vh;width:100%;display:grid;place-items:center;box-shadow:var(--shadow)}
 .stage canvas{width:100%;height:100%;object-fit:contain;display:block;touch-action:none}
-.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#c9d3ee;padding:24px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:24px}
 .empty svg{width:min(380px,80%);height:auto;margin-bottom:12px}
-.scrub{display:flex;gap:10px;align-items:center;margin-top:10px}
+.scrub{display:flex;gap:10px;align-items:center;margin-top:12px;padding:8px 12px;border-radius:14px}
 .scrub input{flex:1}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.panel{border-radius:18px;padding:18px}
 .panel+.panel{margin-top:14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+@media(max-width:420px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 label{display:block;font-size:14px;color:var(--mute)}
 label input,label select{margin-top:4px}
-input[type=number],input[type=text],select{width:100%;font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
-input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+input[type=number],input[type=text],select{width:100%;font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+select option{background:#06284d;color:#eef6ff}
+input[type=range]{width:100%;accent-color:var(--acc2);min-height:32px}
 .hint{font-size:14px;color:var(--mute);margin:6px 0 0}
 .file{position:relative;overflow:hidden}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:10px 0 6px}
-.prog i{display:block;height:100%;width:0;background:var(--acc)}
+.prog{height:10px;background:var(--field);border-radius:6px;overflow:hidden;margin:12px 0 8px;border:1px solid var(--line)}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5eead4,#38bdf8,#ff4d8d)}
+#res{background:transparent!important;border:0!important}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.stat b{display:block;font:700 clamp(28px,3.6vw,42px)/1 "Red Hat Display",sans-serif;margin:6px 0 4px}
+.stat{border-radius:18px;padding:16px 18px}
+.stat b{display:block;font:700 clamp(28px,3.6vw,44px)/1 "Red Hat Display",sans-serif;margin:8px 0 6px}
 .stat span{font-size:14px;color:var(--mute)}
-.stat.k b{color:var(--acc)}
-.split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:6px;background:var(--line)}
-.split i{background:var(--acc)}
+.stat.k b{background:linear-gradient(135deg,#ff4d8d,#ffb86b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.split{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:8px;background:var(--field)}
+.split i{background:linear-gradient(90deg,#ff4d8d,#ffb86b)}
 .figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
 @media(max-width:700px){.figs{grid-template-columns:minmax(0,1fr)}}
-.fig canvas{width:100%;height:auto;border-radius:8px;display:block;background:#000}
-.fig p{margin:6px 0 0;font-size:14px;color:var(--mute)}
-.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 16px;margin-top:14px;font-size:15px}
+.fig{padding:10px;border-radius:18px}
+.fig canvas{width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:12px;display:block;background:#000}
+.fig p{margin:8px 4px 2px;font-size:14px;color:var(--mute)}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;margin-top:14px;font-size:15px;padding:16px 18px;border-radius:18px}
 @media(max-width:700px){.mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mini div span{display:block;color:var(--mute);font-size:13px}
 .mini div b{font-weight:700}
-#tl{width:100%;height:150px;display:block;margin-top:14px}
+.tlbox{margin-top:14px;padding:12px 16px;border-radius:18px}
+#tl{width:100%;height:150px;display:block}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+tr:last-child td{border-bottom:0}
 th{font-weight:700;font-size:13px;color:var(--mute)}
-td input{min-height:36px;width:9em}
-td button{min-height:36px;padding:0 10px}
+td input{min-height:38px;width:9em}
+td button{min-height:38px;padding:0 12px}
 .charts{align-items:start;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media(max-width:900px){.charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.charts{grid-template-columns:minmax(0,1fr)}}
 .charts .panel{margin:0}
-.chart svg{width:100%;height:210px;display:block}
+.chart svg{width:100%;height:210px;display:block;color:var(--ink)}
 .chart p{margin:2px 0 0;font-size:13px;color:var(--mute)}
 .note{font-size:14px;color:var(--mute)}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(6,33,63,.8);color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:50}
 .toast.on{opacity:1}
 [hidden]{display:none!important}
-details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:500}
+details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}
+footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
+@media(max-width:600px){.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}.steps button{padding:0 4px;font-size:14px}.steps .lg{display:none}.stack td input{width:100%}.stack td:last-child{padding-inline-start:0}.band{padding-left:12px;padding-right:12px}.panel{padding:14px}.stage{border-radius:14px}h1{font-size:28px}.brand svg{width:42px;height:42px}header p{font-size:15px}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass,.panel,.stat,.steps{background:rgba(10,40,72,.92)}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header class="band">
  <div class="wrap">
-  <h1>Zebrafish behaviour tracker</h1>
+  <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="18" fill="rgba(255,255,255,.1)" stroke="rgba(255,255,255,.3)"/><path d="M12 33c6-9 17-13 27-10 4 1 7 4 9 7l7-6-2 9 2 9-7-6c-2 3-5 6-9 7-10 3-21-1-27-10z" fill="url(#lg)"/><circle cx="20" cy="31" r="2" fill="#032036"/><path d="M28 27c3 2 3 8 0 10" stroke="#032036" stroke-width="1.6" fill="none" opacity=".5"/></svg><h1>Zebrafish behaviour tracker</h1></div>
   <p>Novel tank test from the side with one fish, or shoaling test from above with a group. Load or record the video, mark the tank, and get the measures for each trial, then compare groups.</p>
   <nav class="steps" id="steps">
    <button data-s="1" aria-current="true">1 · Video</button>
-   <button data-s="2">2 · Tank and lines</button>
+   <button data-s="2">2 · Tank<span class="lg"> and lines</span></button>
    <button data-s="3">3 · Track</button>
    <button data-s="4">4 · Results</button>
   </nav>
@@ -125,7 +143,7 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;f
      </div>
     </div>
    </div>
-   <div class="scrub" id="scrubRow" hidden>
+   <div class="scrub glass" id="scrubRow" hidden>
     <button id="play" aria-label="Play or pause">Play</button>
     <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Video position">
     <span id="tnow" class="note">0:00</span>
@@ -266,13 +284,13 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;f
  <div class="wrap">
   <h2 id="headline">Results</h2>
   <div class="stats" id="stats"></div>
-  <div class="mini" id="mini"></div>
+  <div class="mini glass" id="mini"></div>
   <div class="figs">
-   <div class="fig"><canvas id="cTraj"></canvas><p id="capA"></p></div>
-   <div class="fig"><canvas id="cHeat"></canvas><p id="capB">Heatmap of time spent, blue little, red most, white never visited</p></div>
+   <div class="fig glass"><canvas id="cTraj"></canvas><p id="capA"></p></div>
+   <div class="fig glass"><canvas id="cHeat"></canvas><p id="capB">Heatmap of time spent, blue little, red most, white never visited</p></div>
   </div>
-  <canvas id="tl" aria-label="Speed over time with freezing bouts"></canvas>
-  <p class="note" style="margin:4px 0 0" id="capT"></p>
+  <div class="tlbox glass"><canvas id="tl" aria-label="Measures over time"></canvas>
+  <p class="note" style="margin:6px 0 0" id="capT"></p></div>
  </div>
 </section>
 
@@ -285,11 +303,12 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;f
    <button id="dlCsv">Summary CSV</button>
    <button id="cpCsv">Copy table</button>
   </div>
-  <div class="panel scroll" style="padding:6px 12px"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <div class="panel scroll" style="padding:6px 12px"><table id="tbl" class="stack"><thead></thead><tbody></tbody></table></div>
   <div class="charts" id="charts" style="margin-top:18px"></div>
   <p class="note">Bars show group mean with standard deviation; dots are single fish. p is a one-way ANOVA across groups. For post hoc tests such as Tukey, use the Excel export in Prism or SPSS.</p>
  </div>
 </section>
+<footer class="band">Runs entirely in your browser. Videos are never uploaded.</footer>
 
 <div class="toast" id="toast" role="status"></div>
 <video id="vid" muted playsinline preload="auto" hidden></video>
@@ -647,7 +666,7 @@ function ibeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(gammal
 function anova(gs){const all=gs.flat(),k=gs.length,N=all.length;if(k<2||N-k<1||gs.some(g=>!g.length))return null;const gm=mean(all);
  let ssb=0,ssw=0;gs.forEach(g=>{const m=mean(g);ssb+=g.length*(m-gm)**2;g.forEach(v=>ssw+=(v-m)**2)});const d1=k-1,d2=N-k;if(ssw===0)return{F:NaN,p:NaN,d1,d2,flat:1};const F=(ssb/d1)/(ssw/d2);
  return{F,p:ibeta(d2/(d2+d1*F),d2/2,d1/2),d1,d2}}
-const PAL=['#0b1f4b','#e0115f','#0891b2','#7c3aed','#ea580c','#15803d','#64748b','#b45309'];
+const PAL=['#5eead4','#ff4d8d','#a78bfa','#fbbf24','#60a5fa','#fb923c','#34d399','#e879f9'];
 function renderCharts(){const gs=groups(),box=$('charts');if(!mine().length){box.innerHTML='';return}
  const show=SH()?[['iid','Inter-fish distance','cm'],['nnd','Nearest neighbour distance','cm'],['fnd','Farthest neighbour distance','cm'],['area','Shoal area','cm²'],['inShoalPct','Time in shoal','%'],['cspeed','Shoal speed','cm/s']]:[['top','Time in upper half','s'],['speed','Average speed','cm/s'],['cross','Line crossings','count'],['frzT','Freezing time','s'],['dist','Distance travelled','cm'],['lat','Latency to upper half','s']];
  box.innerHTML=show.map(([k,t,u])=>{const data=gs.map(g=>mine().filter(r=>r.group===g).map(r=>r.m[k]).filter(Number.isFinite));const a=anova(data);
@@ -658,7 +677,7 @@ function renderCharts(){const gs=groups(),box=$('charts');if(!mine().length){box
   gs.forEach((g,i)=>{const cx=l+cw*i+cw/2,bw=Math.min(46,cw*.55),col=PAL[i%PAL.length];
    s+=`<rect x="${cx-bw/2}" y="${y(ms[i])}" width="${bw}" height="${H-b-y(ms[i])}" fill="${col}" opacity=".85"/>`;
    if(sds[i])s+=`<line x1="${cx}" x2="${cx}" y1="${y(ms[i]+sds[i])}" y2="${y(Math.max(0,ms[i]-sds[i]))}" stroke="currentColor" stroke-width="1.5"/><line x1="${cx-6}" x2="${cx+6}" y1="${y(ms[i]+sds[i])}" y2="${y(ms[i]+sds[i])}" stroke="currentColor" stroke-width="1.5"/>`;
-   data[i].forEach((v,j)=>{s+=`<circle cx="${cx+(j%2?1:-1)*(3+(j%5)*2)}" cy="${y(v)}" r="3" fill="var(--panel)" stroke="currentColor"/>`});
+   data[i].forEach((v,j)=>{s+=`<circle cx="${cx+(j%2?1:-1)*(3+(j%5)*2)}" cy="${y(v)}" r="3.5" fill="#06284d" stroke="#fff"/>`});
    const lab=g.length>12?g.slice(0,11)+'…':g;s+=`<text x="${cx}" y="${H-b+15}" font-size="11" text-anchor="middle" fill="currentColor">${esc(lab)}</text><text x="${cx}" y="${H-b+29}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">n=${data[i].length}</text>`});
   s+='</svg>';const pt=a&&a.flat?'No variation within groups, so no ANOVA':a?(a.p<0.001?'p < 0.001':'p = '+a.p.toFixed(3))+` · F(${a.d1}, ${a.d2}) = ${a.F.toFixed(2)}`:'Needs 2+ groups with 2+ results each for ANOVA';
   return`<div class="chart panel"><h3>${t} <span class="note">${u}</span></h3>${s}<p${a&&!a.flat&&a.p<0.05?' style="color:var(--acc);font-weight:700"':''}>${pt}</p></div>`}).join('')}
