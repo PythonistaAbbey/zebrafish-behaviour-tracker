@@ -7,6 +7,10 @@ A free, browser-based tool for scoring two adult zebrafish behaviour tests from 
 
 Results for each fish or trial can be saved, compared across groups (mean ± SD with one-way ANOVA) and exported to Excel or CSV.
 
+## Any video format
+
+Every video is first converted inside the browser to a standard MP4 (H.264, at most 960 px, a keyframe every 15 frames), so iPhone HEVC, MOV, AVI, MKV and other formats all work, and frame seeking during tracking is fast. Conversion uses [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (`@ffmpeg/core` 0.12.10, loaded from jsDelivr the first time, about 31 MB, then cached). A 1-minute phone video takes roughly 40 seconds to convert on a laptop; a 5-minute video takes a few minutes. Conversion can be turned off on step 1.
+
 ## Privacy
 
 Everything runs in your browser. Videos are never uploaded, and saved results stay in that browser's local storage. Export to Excel to keep a permanent copy.

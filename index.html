@@ -100,6 +100,7 @@ td button{min-height:38px;padding:0 12px}
 .note{font-size:14px;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(6,33,63,.8);color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:50}
 .toast.on{opacity:1}
+.conv{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:rgba(2,13,29,.6)}.convbox{width:min(440px,100%);padding:20px;border-radius:18px;text-align:center}.convbox .prog{margin:14px 0 8px}
 .vbad{margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(255,77,141,.16);border:1px solid rgba(255,77,141,.55);font-size:15px}.vbad b{display:block;margin-bottom:4px}.vbad ul{margin:6px 0 0;padding-left:18px}
 [hidden]{display:none!important}
 details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}
@@ -143,6 +144,14 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
       <div>Choose a video or record one to begin</div>
      </div>
     </div>
+    <div class="conv" id="conv" hidden>
+     <div class="convbox glass">
+      <h3 id="convT">Preparing your video</h3>
+      <div class="prog"><i id="convBar"></i></div>
+      <p class="note" id="convMsg">Starting…</p>
+      <button id="convStop">Cancel</button>
+     </div>
+    </div>
    </div>
    <div class="scrub glass" id="scrubRow" hidden>
     <button id="play" aria-label="Play or pause">Play</button>
@@ -168,6 +177,8 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
       <span class="btn file">Record with phone<input type="file" id="camIn" accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv,.3gp" capture="environment"></span>
      </div>
      <p class="hint">MP4, MOV or WebM. On a phone, Record opens the camera app. <span class="ntt">Film from the front, about 40 cm away, with the whole tank in view.</span><span class="sh">Film from directly above with the whole tank in view.</span> A tripod or stand gives the best results; small hand shake is corrected.</p>
+     <label class="chk"><input type="checkbox" id="conv1" checked> Convert to a standard MP4 first (recommended)</label>
+     <p class="hint" style="margin-top:0">Every video is converted inside your browser before tracking, so any phone or camera format works and frame seeking is fast. Nothing is uploaded. The first time, the converter (about 31 MB) downloads once.</p>
      <p class="hint" id="vinfo"></p>
      <div class="vbad" id="vbad" hidden></div>
     </div>
@@ -352,10 +363,44 @@ $('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 $('to2').onclick=()=>step(2);$('to3').onclick=()=>{saveCfg();step(3)};
 
 /* ---------- video ---------- */
-function loadFile(f){if(!f)return;S.file=f.name;S.track=null;S.res=null;S.bgP=null;S.prevBlobs=null;$('res').hidden=true;
- if(vid.src)URL.revokeObjectURL(vid.src);S.primed=0;S.W=0;$('vbad').hidden=true;clearTimeout(S.lt);S.lt=setTimeout(()=>{if(!S.W)badVideo('slow')},20000);vid.src=URL.createObjectURL(f);vid.load();$('vinfo').textContent='Loading '+f.name+'…';
+/* ---------- convert any video to a browser-friendly MP4 (ffmpeg.wasm, runs locally) ---------- */
+const CORE='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core';
+const WK=`let c;self.onmessage=async e=>{const{id,type,d}=e.data;try{let r=1;
+if(type==='load'){importScripts(d.core);c=await self.createFFmpegCore({mainScriptUrlOrBlob:d.core+'#'+btoa(JSON.stringify({wasmURL:d.wasm,workerURL:''}))});c.setLogger(l=>postMessage({type:'log',d:l.message||String(l)}))}
+else if(type==='mount'){try{c.FS.mkdir('/in')}catch(_){}c.FS.mount(c.FS.filesystems.WORKERFS,{files:[d.file]},'/in')}
+else if(type==='exec'){c.setTimeout(-1);c.exec(...d.args);r=c.ret;c.reset()}
+else if(type==='read'){r=c.FS.readFile(d.path)}
+else if(type==='clean'){try{c.FS.unlink(d.path)}catch(_){}try{c.FS.unmount('/in')}catch(_){}}
+postMessage({id,r},r instanceof Uint8Array?[r.buffer]:[])}catch(err){postMessage({id,err:String(err&&err.message||err)})}}`;
+let FF=null;
+async function fetchBlob(url,type,onp){const r=await fetch(url);if(!r.ok)throw new Error('download failed ('+r.status+')');const tot=+r.headers.get('Content-Length')||0,rd=r.body.getReader(),parts=[];let got=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;onp&&onp(got,tot)}return URL.createObjectURL(new Blob(parts,{type}))}
+async function getFF(onp){if(FF)return FF;const core=await fetchBlob(CORE+'.js','text/javascript'),wasm=await fetchBlob(CORE+'.wasm','application/wasm',onp);
+ const w=new Worker(URL.createObjectURL(new Blob([WK],{type:'text/javascript'})));let n=0;const pend={},logs=[];
+ w.onmessage=e=>{const m=e.data;if(m.type==='log'){logs.forEach(f=>f(m.d));return}const p=pend[m.id];if(!p)return;delete pend[m.id];m.err?p[1](new Error(m.err)):p[0](m.r)};
+ const call=(type,d)=>new Promise((ok,no)=>{const id=++n;pend[id]=[ok,no];w.postMessage({id,type,d})});
+ await call('load',{core,wasm});FF={call,logs,w};return FF}
+const hms=t=>{const m=/(\d+):(\d+):([\d.]+)/.exec(t);return m?(+m[1])*3600+(+m[2])*60+(+m[3]):0};
+async function convertVideo(f){const box=$('conv'),bar=$('convBar'),msg=t=>$('convMsg').textContent=t;box.hidden=false;$('empty').hidden=true;bar.style.width='0%';$('convT').textContent='Preparing '+f.name;S.convStop=false;
+ try{msg('Loading the converter…');const ff=await getFF((g,t)=>{msg(`Downloading the converter, first time only… ${(g/1048576).toFixed(0)}${t?' of '+(t/1048576).toFixed(0):''} MB`);if(t)bar.style.width=(g/t*100).toFixed(1)+'%'});
+  if(S.convStop)throw new Error('cancelled');
+  const mp4=!!vid.canPlayType('video/mp4; codecs="avc1.42E01E"'),out=mp4?'out.mp4':'out.webm';let dur=0;const T0=performance.now();
+  const lg=l=>{const d=/Duration: (\d+:\d+:[\d.]+)/.exec(l);if(d&&!dur)dur=hms(d[1]);const t=/time=(\d+:\d+:[\d.]+)/.exec(l);if(t&&dur){const fr=Math.min(1,hms(t[1])/dur),el=(performance.now()-T0)/1000;bar.style.width=(fr*100).toFixed(1)+'%';msg(`Converting… ${Math.round(fr*100)}%`+(fr>.03?` · about ${mmss(el/fr*(1-fr))} left`:''))}};
+  ff.logs.push(lg);await ff.call('clean',{path:out});await ff.call('mount',{file:f});msg('Converting…');
+  const sc="scale='if(gt(iw,ih),min(960,iw),-2)':'if(gt(iw,ih),-2,min(960,ih))'";
+  const args=['-i','/in/'+f.name,'-map','0:v:0','-an','-vf',sc,'-pix_fmt','yuv420p','-g','15',...(mp4?['-c:v','libx264','-preset','ultrafast','-crf','22','-movflags','+faststart']:['-c:v','libvpx','-deadline','realtime','-cpu-used','8','-b:v','2M']),out];
+  const ret=await ff.call('exec',{args});ff.logs.splice(ff.logs.indexOf(lg),1);if(S.convStop)throw new Error('cancelled');if(ret!==0)throw new Error('the converter could not read this file');
+  const data=await ff.call('read',{path:out});await ff.call('clean',{path:out});if(!data||data.length<1000)throw new Error('the converted video is empty');
+  bar.style.width='100%';box.hidden=true;return new File([data],f.name.replace(/\.[^.]+$/,'')+(mp4?'.mp4':'.webm'),{type:mp4?'video/mp4':'video/webm'})}
+ catch(e){box.hidden=true;if(FF&&e.message==='cancelled'){FF.w.terminate();FF=null}
+  if(e.message!=='cancelled')toast('Conversion was not possible here ('+e.message+'), so the original file is used.');else toast('Conversion cancelled');return e.message==='cancelled'?null:f}}
+$('convStop').onclick=()=>{S.convStop=true;if(FF){FF.w.terminate();FF=null}$('conv').hidden=true;$('empty').hidden=!!S.W};
+async function pickFile(f){if(!f)return;if(!$('fishId').value)$('fishId').value=f.name.replace(/\.[^.]+$/,'').slice(0,30);
+ if(!$('conv1').checked)return loadFile(f);const name=f.name,g=await convertVideo(f);if(!g)return;loadFile(g,name)}
+function loadFile(f,orig){if(!f)return;S.file=orig||f.name;S.track=null;S.res=null;S.bgP=null;S.prevBlobs=null;$('res').hidden=true;
+ if(vid.src)URL.revokeObjectURL(vid.src);S.primed=0;S.W=0;$('vbad').hidden=true;clearTimeout(S.lt);S.lt=setTimeout(()=>{if(!S.W)badVideo('slow')},20000);vid.src=URL.createObjectURL(f);vid.load();$('vinfo').textContent='Loading '+S.file+'…';
  if(!$('fishId').value)$('fishId').value=f.name.replace(/\.[^.]+$/,'').slice(0,30)}
-$('fileIn').onchange=e=>loadFile(e.target.files[0]);$('camIn').onchange=e=>loadFile(e.target.files[0]);
+$('fileIn').onchange=e=>{pickFile(e.target.files[0]);e.target.value=''};$('camIn').onchange=e=>{pickFile(e.target.files[0]);e.target.value=''};
 vid.addEventListener('loadedmetadata',()=>{clearTimeout(S.lt);if(!vid.videoWidth){badVideo('nopic');return}$('vbad').hidden=true;
  if(!S.primed){S.primed=1;const pr=vid.play();if(pr&&pr.then)pr.then(()=>vid.pause()).catch(()=>{})}
  S.W=vid.videoWidth;S.H=vid.videoHeight;st.width=S.W;st.height=S.H;$('stageBox').style.aspectRatio=S.W+'/'+S.H;
