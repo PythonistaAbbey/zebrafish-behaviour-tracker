@@ -100,6 +100,7 @@ td button{min-height:38px;padding:0 12px}
 .note{font-size:14px;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:rgba(6,33,63,.8);color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:50}
 .toast.on{opacity:1}
+.vbad{margin-top:12px;padding:12px 14px;border-radius:14px;background:rgba(255,77,141,.16);border:1px solid rgba(255,77,141,.55);font-size:15px}.vbad b{display:block;margin-bottom:4px}.vbad ul{margin:6px 0 0;padding-left:18px}
 [hidden]{display:none!important}
 details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}
 footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
@@ -163,11 +164,12 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
     <div class="panel">
      <h3>Video</h3>
      <div class="row">
-      <span class="btn pri file">Choose video<input type="file" id="fileIn" accept="video/*"></span>
-      <span class="btn file">Record with phone<input type="file" id="camIn" accept="video/*" capture="environment"></span>
+      <span class="btn pri file">Choose video<input type="file" id="fileIn" accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv,.3gp"></span>
+      <span class="btn file">Record with phone<input type="file" id="camIn" accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv,.3gp" capture="environment"></span>
      </div>
      <p class="hint">MP4, MOV or WebM. On a phone, Record opens the camera app. <span class="ntt">Film from the front, about 40 cm away, with the whole tank in view.</span><span class="sh">Film from directly above with the whole tank in view.</span> A tripod or stand gives the best results; small hand shake is corrected.</p>
      <p class="hint" id="vinfo"></p>
+     <div class="vbad" id="vbad" hidden></div>
     </div>
     <div class="panel">
      <h3><span class="ntt">Fish</span><span class="sh">Shoal</span></h3>
@@ -311,7 +313,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
 <footer class="band">Runs entirely in your browser. Videos are never uploaded.</footer>
 
 <div class="toast" id="toast" role="status"></div>
-<video id="vid" muted playsinline preload="auto" hidden></video>
+<video id="vid" muted playsinline webkit-playsinline preload="auto" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none" aria-hidden="true"></video>
 
 <script>
 {
@@ -351,15 +353,23 @@ $('to2').onclick=()=>step(2);$('to3').onclick=()=>{saveCfg();step(3)};
 
 /* ---------- video ---------- */
 function loadFile(f){if(!f)return;S.file=f.name;S.track=null;S.res=null;S.bgP=null;S.prevBlobs=null;$('res').hidden=true;
- if(vid.src)URL.revokeObjectURL(vid.src);vid.src=URL.createObjectURL(f);vid.load();$('vinfo').textContent='Loading '+f.name+'…';
+ if(vid.src)URL.revokeObjectURL(vid.src);S.primed=0;S.W=0;$('vbad').hidden=true;clearTimeout(S.lt);S.lt=setTimeout(()=>{if(!S.W)badVideo('slow')},20000);vid.src=URL.createObjectURL(f);vid.load();$('vinfo').textContent='Loading '+f.name+'…';
  if(!$('fishId').value)$('fishId').value=f.name.replace(/\.[^.]+$/,'').slice(0,30)}
 $('fileIn').onchange=e=>loadFile(e.target.files[0]);$('camIn').onchange=e=>loadFile(e.target.files[0]);
-vid.addEventListener('loadedmetadata',()=>{S.W=vid.videoWidth;S.H=vid.videoHeight;st.width=S.W;st.height=S.H;$('stageBox').style.aspectRatio=S.W+'/'+S.H;
+vid.addEventListener('loadedmetadata',()=>{clearTimeout(S.lt);if(!vid.videoWidth){badVideo('nopic');return}$('vbad').hidden=true;
+ if(!S.primed){S.primed=1;const pr=vid.play();if(pr&&pr.then)pr.then(()=>vid.pause()).catch(()=>{})}
+ S.W=vid.videoWidth;S.H=vid.videoHeight;st.width=S.W;st.height=S.H;$('stageBox').style.aspectRatio=S.W+'/'+S.H;
  if(!S.q){const sq=S.savedQ[S.mode];S.q=sq?sq.map(p=>[p[0]*S.W,p[1]*S.H]):defQ()}
  $('empty').hidden=true;$('scrubRow').hidden=false;$('to2').disabled=false;
  $('vinfo').textContent=S.file+' · '+S.W+'×'+S.H+' · '+mmss(vid.duration)+(vid.duration<num('t0')+num('dur')?' · shorter than the session length, so the whole video will be used':'');
  vid.currentTime=Math.min(num('t0')||0,vid.duration-0.1)});
-vid.addEventListener('error',()=>{$('vinfo').textContent='This browser cannot play that video format. Try converting it to MP4 (H.264).'});
+function badVideo(why){clearTimeout(S.lt);const ios=/iPhone|iPad|Mac/.test(navigator.userAgent),ext=(S.file.split('.').pop()||'').toLowerCase();
+ $('vinfo').textContent=S.file?S.file+' could not be shown.':'';const b=$('vbad');b.hidden=false;$('empty').hidden=false;$('to2').disabled=true;
+ b.innerHTML='<b>'+(why==='nopic'?'This browser can open the file but cannot show its picture.':why==='slow'?'The video is taking too long to open.':'This browser cannot play this video format.')+'</b>'
+  +(ext==='avi'||ext==='mkv'||ext==='wmv'?'AVI, MKV and WMV files do not play in web browsers. ':'Phones often record in HEVC (High Efficiency), which Chrome on Windows and Android and Firefox cannot show. ')
+  +(['avi','mkv','wmv'].includes(ext)?'Convert it to MP4 (H.264), for example with HandBrake (free) or an online MP4 converter, then load it again.':'Try one of these:<ul><li>Open this page in Safari on an iPhone, iPad or Mac, or in Microsoft Edge.</li><li>Convert the video to MP4 (H.264), for example with HandBrake (free) or an online MP4 converter.</li><li>For new recordings on iPhone: Settings → Camera → Formats → Most Compatible.</li></ul>');
+ S.W=0;S.q=null}
+vid.addEventListener('error',()=>badVideo('format'));
 vid.addEventListener('seeked',()=>{if(!S.running)draw()});
 vid.addEventListener('timeupdate',()=>{$('tnow').textContent=mmss(vid.currentTime);if(!S.running&&vid.duration)$('scrub').value=Math.round(vid.currentTime/vid.duration*1000)});
 let raf;function loop(){draw();if(!vid.paused)raf=requestAnimationFrame(loop)}
