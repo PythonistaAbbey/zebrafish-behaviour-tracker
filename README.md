@@ -1,4 +1,8 @@
-# Zebrafish behaviour tracker
+# Abbey's Zebrafish Behaviour Tracker
+
+Created and owned by **Abbey**. © 2026 Abbey. All rights reserved.
+
+Live site: https://pythonistaabbey.github.io/zebrafish-behaviour-tracker/
 
 A free, browser-based tool for scoring two adult zebrafish behaviour tests from video:
 
