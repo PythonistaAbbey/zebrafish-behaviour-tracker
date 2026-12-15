@@ -316,6 +316,8 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
    <button class="pri" id="dlXlsx">Excel workbook</button>
    <button id="dlCsv">Summary CSV</button>
    <button id="cpCsv">Copy table</button>
+   <button id="dlSheet">All figures PNG</button>
+   <button id="dlGroupHeat">Group heatmaps PNG</button>
   </div>
   <div class="panel scroll" style="padding:6px 12px"><table id="tbl" class="stack"><thead></thead><tbody></tbody></table></div>
   <div class="charts" id="charts" style="margin-top:18px"></div>
@@ -694,21 +696,77 @@ const cols=()=>SH()?COLS_S:COLS_N,mine=()=>S.recs.filter(r=>(r.test||'ntt')===S.
 let db=null,uid=null;
 function packTrack(r){if(r.shoal)return r.P.map(p=>p?p.map(q=>q.map(v=>Math.round(v*100)/100).join(',')).join('|'):'').join(';');let s='';for(let i=0;i<r.n;i++)s+=(Math.round(r.X[i]*100)/100)+','+(Math.round(r.Y[i]*100)/100)+';';return s}
 $('save').onclick=async()=>{if(!S.res)return;const r=S.res,id=($('fishId').value||'Fish').trim(),grp=($('group').value||'No group').trim();
- const rec={test:S.mode,nFish:r.N||1,rid:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fish:id,group:grp,file:S.file,saved:new Date().toLocaleString(),fps:S.track.fps,
+ const rec={snap:snapJPG(),q:S.q.map(p=>[+(p[0]/S.W).toFixed(4),+(p[1]/S.H).toFixed(4)]),test:S.mode,nFish:r.N||1,rid:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fish:id,group:grp,file:S.file,saved:new Date().toLocaleString(),fps:S.track.fps,
   tank:{Wt:S.geo.Wt,Wb:S.geo.Wb,Ht:S.geo.Ht,mid:S.geo.mid,vx:S.geo.vx},settings:cfgNow(),m:Object.fromEntries(cols().map(c=>[c[0],+(+r[c[0]]).toFixed(4)])),track:packTrack(r)};
  const ix=S.recs.findIndex(x=>x.fish===id&&x.group===grp&&(x.test||'ntt')===S.mode);if(ix>=0){rec.rid=S.recs[ix].rid;S.recs[ix]=rec}else S.recs.push(rec);
  renderRecs();await persist(rec);$('saveMsg').textContent=ix>=0?`Replaced the earlier result for ${id}.`:`${id} added to the table below.`};
+function snapJPG(){try{const im=S.snap;if(!im)return'';const k=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.72)}catch(e){return''}}
+function loadImg(src){return new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src})}
+/* draw a saved result's path and heatmap, on its video frame if one was kept, otherwise on a drawn tank */
+async function recFigure(r){const t=r.tank||{},Wt=t.Wt||28,Wb=t.Wb||Wt,Ht=t.Ht||15,o=(Wt-Wb)/2,P=[[0,0],[Wt,0],[Wt-o,Ht],[o,Ht]],st=r.settings||{},nx=st.nx||14,ny=st.ny||8,sh=r.test==='shoal';
+ const img=await loadImg(r.snap);let W,H,q;
+ if(img&&r.q){W=img.width;H=img.height;q=r.q.map(p=>[p[0]*W,p[1]*H])}else{W=900;const sc=(W-120)/Wt;H=Math.round(Ht*sc+120);q=P.map(p=>[60+p[0]*sc,60+p[1]*sc])}
+ const toI=homog(P,q),L=Math.max(2,W/420),pts=[];
+ (r.track||'').split(';').forEach(f=>{if(!f)return pts.push(null);pts.push(sh?f.split('|').map(a=>a.split(',').map(Number)):f.split(',').map(Number))});
+ const heat=new Float64Array(nx*ny),add=p=>{const cx=Math.min(nx-1,Math.max(0,Math.floor(p[0]/Wt*nx))),cy=Math.min(ny-1,Math.max(0,Math.floor(p[1]/Ht*ny)));heat[cy*nx+cx]++};
+ pts.forEach(p=>{if(!p)return;sh?p.forEach(add):add(p)});
+ const panel=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  if(img&&r.q)x.drawImage(img,0,0,W,H);else{x.fillStyle='#eef3f6';x.fillRect(0,0,W,H);x.fillStyle='#cfe9f3';x.beginPath();q.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.fill()}
+  return[c,x]};
+ const outline=x=>{x.lineWidth=L;x.strokeStyle='#e0115f';x.beginPath();q.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.stroke();
+  if(!sh&&t.mid!=null){x.strokeStyle=img?'#fff':'#5b6b7c';x.setLineDash([L*4,L*3]);const xl=y=>o*y/Ht,xr=y=>Wt-o*y/Ht;
+   x.beginPath();x.moveTo(...ap(toI,xl(t.mid),t.mid));x.lineTo(...ap(toI,xr(t.mid),t.mid));x.stroke();x.beginPath();x.moveTo(...ap(toI,t.vx,0));x.lineTo(...ap(toI,t.vx,Ht));x.stroke();x.setLineDash([])}};
+ const[a,ax]=panel();outline(ax);
+ if(sh){ax.fillStyle='rgba(34,224,94,.5)';const R=Math.max(2.5,W/260);pts.forEach(p=>p&&p.forEach(v=>{ax.beginPath();ax.arc(...ap(toI,...v),R,0,7);ax.fill()}))}
+ else{ax.strokeStyle='#22e05e';ax.lineWidth=L*1.3;ax.lineJoin='round';ax.beginPath();let f=true;pts.forEach(p=>{if(!p)return;const v=ap(toI,...p);f?ax.moveTo(...v):ax.lineTo(...v);f=false});ax.stroke();
+  const ok=pts.filter(Boolean);if(ok.length){const R=Math.max(6,W/110),s0=ap(toI,...ok[0]),e0=ap(toI,...ok[ok.length-1]);ax.fillStyle='#fff';ax.beginPath();ax.arc(...s0,R,0,7);ax.fill();ax.fillStyle='#e0115f';ax.beginPath();ax.arc(...e0,R,0,7);ax.fill();
+   ax.font=`700 ${Math.round(R*2.2)}px "Red Hat Text",sans-serif`;ax.textBaseline='middle';ax.lineWidth=R*.5;ax.strokeStyle='#000';[['start',s0],['end',e0]].forEach(([tx,p])=>{ax.strokeText(tx,p[0]+R*1.6,p[1]);ax.fillStyle='#fff';ax.fillText(tx,p[0]+R*1.6,p[1])})}}
+ const[b,bx]=panel();bx.save();bx.beginPath();q.forEach((p,i)=>i?bx.lineTo(...p):bx.moveTo(...p));bx.closePath();bx.clip();const mx=Math.max(...heat)||1;
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x0=Wt*i/nx,x1=Wt*(i+1)/nx,y0=Ht*j/ny,y1=Ht*(j+1)/ny,yc=(y0+y1)/2;if(x1<o*yc/Ht||x0>Wt-o*yc/Ht)continue;const v=heat[j*nx+i];
+  const poly=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(p=>ap(toI,...p));bx.fillStyle=v>0?jet(Math.sqrt(v/mx)):'rgba(255,255,255,.88)';bx.beginPath();poly.forEach((p,k)=>k?bx.lineTo(...p):bx.moveTo(...p));bx.closePath();bx.fill();bx.strokeStyle='rgba(40,40,40,.7)';bx.lineWidth=Math.max(1,W/900);bx.stroke()}
+ bx.restore();outline(bx);
+ const gap=Math.round(W*.03),top=Math.round(Math.max(40,W*.07)),c=document.createElement('canvas');c.width=W*2+gap;c.height=H+top;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ x.fillStyle='#0b1f4b';x.font=`700 ${Math.round(top*.5)}px "Red Hat Display",sans-serif`;x.textBaseline='middle';x.fillText(`${r.fish} · ${r.group}`,8,top/2);x.drawImage(a,0,top);x.drawImage(b,W+gap,top);return c}
+$('dlSheet').onclick=async()=>{const L=mine();if(!L.length)return toast('No results saved yet');toast('Drawing '+L.length+' figures…');const figs=[];for(const r of L)figs.push(await recFigure(r));
+ const w=1400,rows=figs.map(f=>Math.round(f.height*w/f.width)),c=document.createElement('canvas');c.width=w;c.height=rows.reduce((a,b)=>a+b+16,16);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ let y=16;figs.forEach((f,i)=>{x.drawImage(f,0,y,w,rows[i]);y+=rows[i]+16});c.toBlob(bl=>bl&&save(TAG()+'_all_figures.png',bl),'image/png')};
+function recPts(r){const sh=r.test==='shoal';return(r.track||'').split(';').slice(0,-1).map(f=>f?(sh?f.split('|').map(a=>a.split(',').map(Number)):f.split(',').map(Number)):null)}
+function recCSV(r){const pts=recPts(r),dt=1/(r.fps||10),f2=v=>Number.isFinite(v)?v.toFixed(2):'';
+ if(r.test==='shoal'){const N=r.nFish||3,rows=[['time_s','all_fish_found',...Array.from({length:N},(_,i)=>[`fish${i+1}_x_cm`,`fish${i+1}_y_cm`]).flat()].join(',')];
+  pts.forEach((p,i)=>rows.push([(i*dt).toFixed(2),p?1:0,...(p?p.flat().map(f2):Array(N*2).fill(''))].join(',')));return rows.join('\n')}
+ const mid=(r.tank||{}).mid??7.5,n=pts.length,h=Math.max(1,Math.round((r.fps||10)/4)),rows=['time_s,x_cm,y_cm_from_surface,zone,speed_cm_s'];
+ for(let i=0;i<n;i++){const p=pts[i];if(!p){rows.push((i*dt).toFixed(2)+',,,,');continue}const a=pts[Math.max(0,i-h)]||p,b=pts[Math.min(n-1,i+h)]||p,k=Math.min(n-1,i+h)-Math.max(0,i-h);
+  rows.push([(i*dt).toFixed(2),f2(p[0]),f2(p[1]),p[1]<mid?'upper':'lower',k?(Math.hypot(b[0]-a[0],b[1]-a[1])/(k*dt)).toFixed(2):'0'].join(','))}return rows.join('\n')}
+/* average heatmap per group: each fish's share of time per cell, averaged over the fish in the group */
+$('dlGroupHeat').onclick=()=>{const L=mine();if(!L.length)return toast('No results saved yet');const sh=SH(),nx=14,ny=sh?14:8,gs=groups();
+ const occ=r=>{const t=r.tank||{},Wt=t.Wt||28,Ht=t.Ht||15,g=new Float64Array(nx*ny);let n=0;recPts(r).forEach(p=>{if(!p)return;(sh?p:[p]).forEach(v=>{g[Math.min(ny-1,Math.max(0,Math.floor(v[1]/Ht*ny)))*nx+Math.min(nx-1,Math.max(0,Math.floor(v[0]/Wt*nx)))]++;n++})});return n?g.map(v=>v/n*100):g};
+ const sets=gs.map(g=>({name:g,rs:L.filter(r=>r.group===g)}));if(gs.length>1)sets.push({name:'All fish',rs:L});
+ sets.forEach(S2=>{const gr=S2.rs.map(occ),m=new Float64Array(nx*ny);gr.forEach(a=>a.forEach((v,i)=>m[i]+=v/gr.length));S2.m=m;S2.t=S2.rs[0].tank||{}});
+ const mx=Math.max(...sets.flatMap(x=>[...x.m]))||1,cols=Math.min(3,sets.length),PW=560,t0=sets[0].t,Wt0=t0.Wt||28,Ht0=t0.Ht||15,sc=(PW-80)/Wt0,PH=Math.round(Ht0*sc)+130,rowsN=Math.ceil(sets.length/cols);
+ const c=document.createElement('canvas');c.width=cols*PW+40;c.height=rowsN*PH+150;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ x.fillStyle='#0b1f4b';x.font='700 30px "Red Hat Display",sans-serif';x.textBaseline='top';x.fillText(sh?'Average position heatmap by group, shoaling test':'Average position heatmap by group, novel tank test',20,18);
+ x.font='16px "Red Hat Text",sans-serif';x.fillStyle='#55607a';x.fillText('Colour = average % of session time spent in each cell (all fish in the group weighted equally). Same colour scale in every panel.',20,58);
+ sets.forEach((G,k)=>{const ox=20+(k%cols)*PW,oy=96+Math.floor(k/cols)*PH,t=G.t,Wt=t.Wt||28,Wb=t.Wb||Wt,Ht=t.Ht||15,o=sh?0:(Wt-Wb)/2,s2=(PW-80)/Wt,X=v=>ox+30+v*s2,Y=v=>oy+44+v*s2;
+  x.fillStyle='#0b1f4b';x.font='700 20px "Red Hat Display",sans-serif';x.fillText(`${G.name}  (n = ${G.rs.length})`,ox+30,oy);
+  if(!sh){const up=mean(G.rs.map(r=>+r.m.topPct||0));x.font='15px "Red Hat Text",sans-serif';x.fillStyle='#55607a';x.fillText(`Upper half ${up.toFixed(1)}% of time`,ox+30,oy+24)}
+  x.save();x.beginPath();[[0,0],[Wt,0],[Wt-o,Ht],[o,Ht]].forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.closePath();x.clip();
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const v=G.m[j*nx+i];x.fillStyle=v>0?jet(Math.sqrt(v/mx)):'#f4f7fa';const x0=X(Wt*i/nx),y0=Y(Ht*j/ny),w=X(Wt*(i+1)/nx)-x0,hh=Y(Ht*(j+1)/ny)-y0;x.fillRect(x0,y0,w,hh);x.strokeStyle='rgba(40,40,40,.35)';x.lineWidth=1;x.strokeRect(x0,y0,w,hh)}
+  x.restore();x.strokeStyle='#e0115f';x.lineWidth=2.5;x.beginPath();[[0,0],[Wt,0],[Wt-o,Ht],[o,Ht]].forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.closePath();x.stroke();
+  if(!sh&&t.mid!=null){x.setLineDash([6,5]);x.strokeStyle='#333';x.beginPath();x.moveTo(X(o*t.mid/Ht),Y(t.mid));x.lineTo(X(Wt-o*t.mid/Ht),Y(t.mid));x.stroke();x.setLineDash([])}});
+ const ly=c.height-40,lx=20,lw=360;for(let i=0;i<lw;i++){x.fillStyle=jet(i/lw);x.fillRect(lx+i,ly,1,16)}x.fillStyle='#0b1f4b';x.font='14px "Red Hat Text",sans-serif';x.textBaseline='middle';
+ x.fillText('0%',lx,ly-12);const top=mx.toFixed(mx<1?2:1)+'% of time per cell';x.fillText(top,lx+lw-x.measureText(top).width,ly-12);
+ c.toBlob(bl=>bl&&save(TAG()+'_group_heatmaps.png',bl),'image/png')};
 async function persist(rec){if(db&&uid){try{await db.collection('data/users/'+uid).doc(rec.rid).set(rec);return}catch(e){$('storeMsg').textContent='Could not save online ('+(e.code||'error')+'); kept in this browser instead.'}}
  try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
 async function removeRec(rid){S.recs=S.recs.filter(r=>r.rid!==rid);renderRecs();if(db&&uid){try{await db.collection('data/users/'+uid).doc(rid).delete()}catch(e){}}try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
-$('tbl').addEventListener('click',e=>{const b=e.target.closest('button[data-del]');if(!b)return;const r=S.recs.find(x=>x.rid===b.dataset.del);
+$('tbl').addEventListener('click',async e=>{const cb=e.target.closest('button[data-csv]');if(cb){const r=S.recs.find(x=>x.rid===cb.dataset.csv);if(r)save(safe(r.fish)+'_track.csv',recCSV(r));return}const pb=e.target.closest('button[data-png]');if(pb){const r=S.recs.find(x=>x.rid===pb.dataset.png);if(r){const c=await recFigure(r);c.toBlob(bl=>bl&&save(safe(r.fish)+'_trajectory_heatmap.png',bl),'image/png')}return}const b=e.target.closest('button[data-del]');if(!b)return;const r=S.recs.find(x=>x.rid===b.dataset.del);
  if(b.dataset.armed){removeRec(b.dataset.del)}else{b.dataset.armed=1;b.textContent='Confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},3000)}});
 $('tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-g]');if(!i)return;const r=S.recs.find(x=>x.rid===i.dataset.g);if(!r)return;r.group=i.value.trim()||'No group';renderCharts();persist(r)});
 const TBL={ntt:[['Upper, s','top',1],['Lower, s','bottom',1],['Speed, cm/s','speed',2],['Crossings','cross',0],['Freezing, s','frzT',1],['Bouts','bouts',0],['Distance, cm','dist',0]],
  shoal:[['Inter-fish, cm','iid',2],['Nearest, cm','nnd',2],['Farthest, cm','fnd',2],['Area, cm²','area',1],['In shoal, %','inShoalPct',1],['Fish','_n',0]]};
 function renderRecs(){const tb=$('tbl').tBodies[0],tc=TBL[S.mode],L=mine();
  $('tbl').tHead.innerHTML=`<tr><th>${SH()?'Trial':'Fish'}</th><th>Group</th>${tc.map(c=>`<th>${c[0]}</th>`).join('')}<th></th></tr>`;
- tb.innerHTML=L.length?L.map(r=>`<tr><td>${esc(r.fish)}</td><td><input type="text" list="groups" data-g="${esc(r.rid)}" value="${esc(r.group)}" aria-label="Group for ${esc(r.fish)}"></td>${tc.map(c=>`<td>${c[1]==='_n'?esc(r.nFish):fmt(r.m[c[1]],c[2])}</td>`).join('')}<td><button data-del="${esc(r.rid)}">Delete</button></td></tr>`).join('')
+ tb.innerHTML=L.length?L.map(r=>`<tr><td>${esc(r.fish)}</td><td><input type="text" list="groups" data-g="${esc(r.rid)}" value="${esc(r.group)}" aria-label="Group for ${esc(r.fish)}"></td>${tc.map(c=>`<td>${c[1]==='_n'?esc(r.nFish):fmt(r.m[c[1]],c[2])}</td>`).join('')}<td><button data-png="${esc(r.rid)}">PNG</button> <button data-csv="${esc(r.rid)}">CSV</button> <button data-del="${esc(r.rid)}">Delete</button></td></tr>`).join('')
   :`<tr><td colspan="${tc.length+3}" class="note">Nothing saved yet. Track a video and press Save to results table.</td></tr>`;
  const ng=groups().length;$('storeMsg').textContent=L.length?`${L.length} ${SH()?'trial':'fish'}${L.length===1?'':'s'} in ${ng} group${ng===1?'':'s'}`+(db&&uid?', saved to your account.':', saved in this browser.'):'Saved results appear here.';
  renderCharts()}
