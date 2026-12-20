@@ -48,7 +48,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:24px}
 .empty svg{width:min(380px,80%);height:auto;margin-bottom:12px}
 .scrub{display:flex;gap:10px;align-items:center;margin-top:12px;padding:8px 12px;border-radius:14px}
-.scrub input{flex:1}
+.scrub .trk{flex:1;position:relative;padding-bottom:8px}.scrub .trk input{width:100%;display:block}.selBand{position:absolute;bottom:0;height:5px;border-radius:3px;background:var(--acc,#ff4d8d);box-shadow:0 0 8px rgba(255,77,141,.6);left:0;width:100%}
+.pre .sm{min-height:36px;padding:0 14px}.pre button[aria-pressed=true]{background:rgba(255,77,141,.28);border-color:#ff4d8d}
 .panel{border-radius:18px;padding:18px}
 .panel+.panel{margin-top:14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -157,7 +158,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
    </div>
    <div class="scrub glass" id="scrubRow" hidden>
     <button id="play" aria-label="Play or pause">Play</button>
-    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Video position">
+    <div class="trk"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Video position"><div class="selBand" id="selBand" aria-hidden="true"></div></div>
     <span id="tnow" class="note">0:00</span>
    </div>
    <p class="hint" id="stageHint"></p>
@@ -183,6 +184,18 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
      <p class="hint" style="margin-top:0">Every video is converted inside your browser before tracking, so any phone or camera format works and frame seeking is fast. Nothing is uploaded. The first time, the converter (about 31 MB) downloads once.</p>
      <p class="hint" id="vinfo"></p>
      <div class="vbad" id="vbad" hidden></div>
+    </div>
+    <div class="panel" id="trimP" hidden>
+     <h3>Part of the video to track</h3>
+     <div class="row pre" id="trimPre"><span class="note">From the start point:</span><button class="sm" data-len="120">2 min</button><button class="sm" data-len="300">5 min</button><button class="sm" data-len="360">6 min</button><button class="sm" data-len="0">Whole video</button></div>
+     <div class="grid2" style="margin-top:12px">
+      <label>Start (min:sec)<input type="text" id="tStart" inputmode="decimal" placeholder="0:00" autocomplete="off"></label>
+      <label>End (min:sec)<input type="text" id="tEnd" inputmode="decimal" placeholder="5:00" autocomplete="off"></label>
+     </div>
+     <div class="row" style="margin-top:10px"><button class="sm" id="setS">Set start to this frame</button><button class="sm" id="setE">Set end to this frame</button></div>
+     <p class="hint" id="trimInfo"></p>
+     <p class="hint" style="margin-top:0">Play or drag the video slider to the moment you want, then press a button above, or type a time such as 0:30 or 2:00. The pink bar under the slider shows the part that will be tracked. Start after the fish is released and your hand is out of view.</p>
+     <input type="hidden" id="t0" value="0"><input type="hidden" id="dur" value="300">
     </div>
     <div class="panel">
      <h3><span class="ntt">Fish</span><span class="sh">Shoal</span></h3>
@@ -217,14 +230,6 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
       <label>Centre line from left, %<input type="number" id="vP" value="50" min="5" max="95" step="1"></label>
      </div>
      <div class="row" style="margin-top:10px"><button id="resetQ">Reset outline</button></div>
-    </div>
-    <div class="panel">
-     <h3>Session</h3>
-     <div class="grid2">
-      <label>Start at, s<input type="number" id="t0" value="0" min="0" step="1"></label>
-      <label>Length, s<input type="number" id="dur" value="300" min="5" step="1"></label>
-     </div>
-     <p class="hint"><span class="sh">Shoaling tests usually run 5 to 6 minutes.</span><span class="ntt">5 minutes (300 s) is the standard novel tank test.</span> Set the start after the fish is released and your hand is out of view.</p>
     </div>
     <div class="row" style="margin-top:14px"><button class="pri" id="to3">Next: tracking</button></div>
    </div>
@@ -412,7 +417,7 @@ vid.addEventListener('loadedmetadata',()=>{clearTimeout(S.lt);if(!vid.videoWidth
  S.W=vid.videoWidth;S.H=vid.videoHeight;st.width=S.W;st.height=S.H;$('stageBox').style.aspectRatio=S.W+'/'+S.H;
  if(!S.q){const sq=S.savedQ[S.mode];S.q=sq?sq.map(p=>[p[0]*S.W,p[1]*S.H]):defQ()}
  $('empty').hidden=true;$('scrubRow').hidden=false;$('to2').disabled=false;
- $('vinfo').textContent=S.file+' · '+S.W+'×'+S.H+' · '+mmss(vid.duration)+(vid.duration<num('t0')+num('dur')?' · shorter than the session length, so the whole video will be used':'');
+ $('vinfo').textContent=S.file+' · '+S.W+'×'+S.H+' · '+mmss(vid.duration);$('trimP').hidden=false;trimSet(num('t0')||0,(num('t0')||0)+(num('dur')||300),true);
  vid.currentTime=Math.min(num('t0')||0,vid.duration-0.1)});
 function badVideo(why){clearTimeout(S.lt);const ios=/iPhone|iPad|Mac/.test(navigator.userAgent),ext=(S.file.split('.').pop()||'').toLowerCase();
  $('vinfo').textContent=S.file?S.file+' could not be shown.':'';const b=$('vbad');b.hidden=false;$('empty').hidden=false;$('to2').disabled=true;
@@ -427,6 +432,20 @@ let raf;function loop(){draw();if(!vid.paused)raf=requestAnimationFrame(loop)}
 $('play').onclick=()=>{if(S.running)return;if(vid.paused){vid.play();$('play').textContent='Pause';loop()}else{vid.pause();$('play').textContent='Play'}};
 vid.addEventListener('pause',()=>$('play').textContent='Play');
 $('scrub').oninput=e=>{if(S.running||!vid.duration)return;vid.currentTime=e.target.value/1000*vid.duration};
+const mmssF=s=>{const m=Math.floor(s/60),r=s-m*60;return m+':'+(r<10?'0':'')+(Math.round(r*10)/10)};
+function parseT(v){v=String(v).trim().replace(',','.');if(!v)return NaN;if(v.includes(':')){const[a,b]=v.split(':');return(+a||0)*60+(+b||0)}return+v}
+function trimSet(a,b,quiet){const D=vid.duration||0;if(!D)return;a=clamp(Number.isFinite(a)?a:0,0,Math.max(0,D-1));b=Number.isFinite(b)?Math.min(b,D):D;if(b<a+1)b=Math.min(D,a+1);
+ $('t0').value=+a.toFixed(2);$('dur').value=+(b-a).toFixed(2);$('tStart').value=mmssF(a);$('tEnd').value=mmssF(b);
+ $('trimInfo').innerHTML=`Tracking <b>${mmssF(a)}</b> to <b>${mmssF(b)}</b>, ${mmssF(b-a)} long. The whole video is ${mmssF(D)}.`;
+ const bd=$('selBand');bd.style.left=(a/D*100)+'%';bd.style.width=((b-a)/D*100)+'%';
+ document.querySelectorAll('#trimPre button').forEach(x=>{const L=+x.dataset.len;x.setAttribute('aria-pressed',L?Math.abs(b-a-L)<0.05:(a===0&&b>=D-0.05))});
+ if(!quiet){saveCfg();S.bgP=null}}
+const trimNow=()=>[num('t0')||0,(num('t0')||0)+(num('dur')||300)];
+$('trimPre').addEventListener('click',e=>{const x=e.target.closest('button[data-len]');if(!x||S.running)return;const L=+x.dataset.len,[a]=trimNow();L?trimSet(a,a+L):trimSet(0,vid.duration)});
+$('setS').onclick=()=>{if(S.running)return;const[,b]=trimNow(),t=vid.currentTime;trimSet(t,b>t+1?b:t+(num('dur')||300))};
+$('setE').onclick=()=>{if(S.running)return;const[a]=trimNow(),t=vid.currentTime;trimSet(t>a+1?a:Math.max(0,t-(num('dur')||300)),t)};
+$('tStart').onchange=()=>{const[,b]=trimNow(),a=parseT($('tStart').value);trimSet(a,b>a+1?b:a+(num('dur')||300));if(Number.isFinite(a))vid.currentTime=Math.min(a,vid.duration-0.1)};
+$('tEnd').onchange=()=>{const[a]=trimNow(),b=parseT($('tEnd').value);trimSet(a,b);if(Number.isFinite(b))vid.currentTime=Math.min(b,vid.duration-0.1)};
 function defQ(){const W=S.W,H=S.H;return SH()?[[W*.12,H*.12],[W*.88,H*.12],[W*.88,H*.88],[W*.12,H*.88]]:[[W*.12,H*.22],[W*.88,H*.22],[W*.82,H*.85],[W*.18,H*.85]]}
 $('resetQ').onclick=()=>{S.q=defQ();S.bgP=null;draw();saveCfg()};
 
@@ -702,7 +721,7 @@ const cols=()=>SH()?COLS_S:COLS_N,mine=()=>S.recs.filter(r=>(r.test||'ntt')===S.
 let db=null,uid=null;
 function packTrack(r){if(r.shoal)return r.P.map(p=>p?p.map(q=>q.map(v=>Math.round(v*100)/100).join(',')).join('|'):'').join(';');let s='';for(let i=0;i<r.n;i++)s+=(Math.round(r.X[i]*100)/100)+','+(Math.round(r.Y[i]*100)/100)+';';return s}
 $('save').onclick=async()=>{if(!S.res)return;const r=S.res,id=($('fishId').value||'Fish').trim(),grp=($('group').value||'No group').trim();
- const rec={snap:snapJPG(),q:S.q.map(p=>[+(p[0]/S.W).toFixed(4),+(p[1]/S.H).toFixed(4)]),test:S.mode,nFish:r.N||1,rid:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fish:id,group:grp,file:S.file,saved:new Date().toLocaleString(),fps:S.track.fps,
+ const rec={snap:snapJPG(),q:S.q.map(p=>[+(p[0]/S.W).toFixed(4),+(p[1]/S.H).toFixed(4)]),test:S.mode,nFish:r.N||1,rid:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),fish:id,group:grp,file:S.file,saved:new Date().toLocaleString(),fps:S.track.fps,t0:+(+S.track.t0||0).toFixed(2),t1:+((+S.track.t0||0)+S.track.pts.length/S.track.fps).toFixed(2),
   tank:{Wt:S.geo.Wt,Wb:S.geo.Wb,Ht:S.geo.Ht,mid:S.geo.mid,vx:S.geo.vx},settings:cfgNow(),m:Object.fromEntries(cols().map(c=>[c[0],+(+r[c[0]]).toFixed(4)])),track:packTrack(r)};
  const ix=S.recs.findIndex(x=>x.fish===id&&x.group===grp&&(x.test||'ntt')===S.mode);if(ix>=0){rec.rid=S.recs[ix].rid;S.recs[ix]=rec}else S.recs.push(rec);
  renderRecs();await persist(rec);$('saveMsg').textContent=ix>=0?`Replaced the earlier result for ${id}.`:`${id} added to the table below.`};
@@ -737,7 +756,8 @@ $('dlSheet').onclick=async()=>{const L=mine();if(!L.length)return toast('No resu
  const w=1400,rows=figs.map(f=>Math.round(f.height*w/f.width)),c=document.createElement('canvas');c.width=w;c.height=rows.reduce((a,b)=>a+b+16,16);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
  let y=16;figs.forEach((f,i)=>{x.drawImage(f,0,y,w,rows[i]);y+=rows[i]+16});c.toBlob(bl=>bl&&save(TAG()+'_all_figures.png',bl),'image/png')};
 function recPts(r){const sh=r.test==='shoal';return(r.track||'').split(';').slice(0,-1).map(f=>f?(sh?f.split('|').map(a=>a.split(',').map(Number)):f.split(',').map(Number)):null)}
-function recCSV(r){const pts=recPts(r),dt=1/(r.fps||10),f2=v=>Number.isFinite(v)?v.toFixed(2):'';
+function recCSV(r){const L=recCSV0(r).split('\n'),t0=+r.t0||0,dt=1/(r.fps||10);return L.map((l,i)=>i?(t0+(i-1)*dt).toFixed(2)+','+l:'video_time_s,'+l).join('\n')}
+function recCSV0(r){const pts=recPts(r),dt=1/(r.fps||10),f2=v=>Number.isFinite(v)?v.toFixed(2):'';
  if(r.test==='shoal'){const N=r.nFish||3,rows=[['time_s','all_fish_found',...Array.from({length:N},(_,i)=>[`fish${i+1}_x_cm`,`fish${i+1}_y_cm`]).flat()].join(',')];
   pts.forEach((p,i)=>rows.push([(i*dt).toFixed(2),p?1:0,...(p?p.flat().map(f2):Array(N*2).fill(''))].join(',')));return rows.join('\n')}
  const mid=(r.tank||{}).mid??7.5,n=pts.length,h=Math.max(1,Math.round((r.fps||10)/4)),rows=['time_s,x_cm,y_cm_from_surface,zone,speed_cm_s'];
@@ -839,7 +859,7 @@ async function chartsPNG(idx,hl){const Q=2,show=SHOW(),list=idx==null?show.map((
  x.font='20px "Red Hat Text",Helvetica,sans-serif';x.fillStyle='#55607a';x.textBaseline='bottom';x.fillText(hl?'Yellow dot: '+hl.fish+' (value labelled). Bars: group mean ± SD. Grey dots: other fish. p: one-way ANOVA.':'Bars: group mean ± SD. Dots: individual results. p: one-way ANOVA.',20,c.height/Q-8);
  c.toBlob(bl=>bl&&save((hl?safe(hl.fish)+'_bar_charts':TAG()+'_'+(idx==null?'group_charts':safe(show[idx][1])))+'.png',bl),'image/png')}
 $('charts').addEventListener('click',e=>{const b=e.target.closest('button[data-chart]');if(b)chartsPNG(+b.dataset.chart)});
-function summaryRows(){return[[SH()?'Trial':'Fish','Group',...(SH()?['Number of fish']:[]),'File','Saved',...cols().map(c=>c[1])],...mine().map(r=>[r.fish,r.group,...(SH()?[r.nFish]:[]),r.file,r.saved,...cols().map(c=>+(+r.m[c[0]]).toFixed(c[2]+1))])]}
+function summaryRows(){return[[SH()?'Trial':'Fish','Group',...(SH()?['Number of fish']:[]),'File','Saved','Tracked from (s)','Tracked to (s)',...cols().map(c=>c[1])],...mine().map(r=>[r.fish,r.group,...(SH()?[r.nFish]:[]),r.file,r.saved,r.t0??'',r.t1??'',...cols().map(c=>+(+r.m[c[0]]).toFixed(c[2]+1))])]}
 const toCSV=rows=>rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n');
 $('dlCsv').onclick=()=>mine().length?save(TAG()+'_summary.csv',toCSV(summaryRows())):toast('No fish saved yet');
 $('cpCsv').onclick=async()=>{if(!mine().length)return toast('No fish saved yet');try{await navigator.clipboard.writeText(summaryRows().map(r=>r.join('\t')).join('\n'));toast('Copied; paste into Excel or Prism')}catch(e){toast('Copy was blocked by the browser')}};

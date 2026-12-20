@@ -24,7 +24,7 @@ Everything runs in your browser. Videos are never uploaded, and saved results st
 - Fix the camera on a stand; do not hold it by hand.
 - NTT: film from the front, about 40 cm away, with the whole tank in view.
 - Shoaling: film from directly above, over a plain surface that contrasts with the fish.
-- Record the full session (5 to 6 minutes).
+- Record the full session (5 to 6 minutes). You can then track any part of it: under "Part of the video to track", pick 2, 5 or 6 minutes, type a start and end time, or set them from the current frame. Exports record which part was tracked.
 
 ## Default settings
 
