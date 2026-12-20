@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06284d">
+<meta name="build" content="2026-12-20b">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>Abbey's Zebrafish Behaviour Tracker</title>
 <meta name="author" content="Abbey">
 <meta name="claude:search" content="A browser tool that tracks zebrafish in test videos: the novel tank test filmed from the front with one fish, and the shoaling test filmed from above with a small group. You load or record a video, drag the tank corners into place, and it measures time in upper and lower halves, speed, line crossings and freezing, or inter-fish, nearest and farthest neighbour distance, shoal area and time in shoal, with plots, heatmaps, group comparison and CSV or Excel export, on frosted-glass panels over a deep underwater blue backdrop. Similar to ToxTrac or EthoVision.">
@@ -47,6 +49,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{
 .stage canvas{width:100%;height:100%;object-fit:contain;display:block;touch-action:none}
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:24px}
 .empty svg{width:min(380px,80%);height:auto;margin-bottom:12px}
+.upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;padding:10px 14px 10px 18px;border-radius:16px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 24px);box-shadow:var(--shadow);background:rgba(6,24,52,.94);color:#fff;border:1px solid rgba(255,255,255,.2)}
 .scrub{display:flex;gap:10px;align-items:center;margin-top:12px;padding:8px 12px;border-radius:14px}
 .scrub .trk{flex:1;position:relative;padding-bottom:8px}.scrub .trk input{width:100%;display:block}.selBand{position:absolute;bottom:0;height:5px;border-radius:3px;background:var(--acc,#ff4d8d);box-shadow:0 0 8px rgba(255,77,141,.6);left:0;width:100%}
 .pre .sm{min-height:36px;padding:0 14px}.pre button[aria-pressed=true]{background:rgba(255,77,141,.28);border-color:#ff4d8d}
@@ -886,6 +889,13 @@ setMode(S.mode,false);step(1);
  const snap=await db.collection('data/users/'+uid).get();clearTimeout(timer);
  const online=snap.docs.map(s=>({...s.data()}));const ids=new Set(online.map(r=>r.rid));const local=S.recs.filter(r=>!ids.has(r.rid));
  S.recs=[...online,...local].sort((a,b)=>String(a.rid).localeCompare(String(b.rid)));renderRecs();for(const r of local)await persist(r)}catch(e){}})();
+/* ---------- auto update (website only) ---------- */
+(function(){if(inClaude||!/^https?:$/.test(location.protocol))return;const mine=document.querySelector('meta[name=build]').content;let shown=false;
+ async function check(){try{const t=await (await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'})).text(),m=t.match(/name="build" content="([^"]+)"/);if(!m||m[1]===mine)return;
+  const busy=S.running||S.W||S.track;if(!busy){location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));return}
+  if(shown)return;shown=true;const d=document.createElement('div');d.className='upd glass';d.setAttribute('role','status');d.innerHTML='A new version of the app is ready. Save any results first. <button class="sm pri" id="updGo">Update now</button>';document.body.appendChild(d);
+  $('updGo').onclick=()=>{location.replace(location.pathname+'?v='+encodeURIComponent(m[1]))}}catch(e){}}
+ check();setInterval(check,120000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})})();
 window.NTT={S,metrics,metricsShoal,geo,anova,homog,ap,offsetTo,spec,setMode};
 }
 </script>
