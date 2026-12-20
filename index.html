@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06284d">
-<meta name="build" content="2026-12-20e">
+<meta name="build" content="2026-12-20f">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Abbey's Zebrafish Behaviour Tracker</title>
 <meta name="author" content="Abbey">
@@ -50,6 +50,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:24px}
 .empty svg{width:min(380px,80%);height:auto;margin-bottom:12px}
 .upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;padding:10px 14px 10px 18px;border-radius:16px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 24px);box-shadow:var(--shadow);background:rgba(6,24,52,.94);color:#fff;border:1px solid rgba(255,255,255,.2)}
+.chips{gap:8px}.chip{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);cursor:pointer;font-size:14px;background:rgba(255,255,255,.05)}.chip[aria-pressed=true]{background:rgba(94,234,212,.22);border-color:#5eead4}.chip .n{opacity:.7}
+.rowchk{accent-color:#5eead4;width:18px;height:18px}
 .scrub{display:flex;gap:10px;align-items:center;margin-top:12px;padding:8px 12px;border-radius:14px}
 .scrub .trk{flex:1;position:relative;padding-bottom:8px}.scrub .trk input{width:100%;display:block}.selBand{position:absolute;bottom:0;height:5px;border-radius:3px;background:var(--acc,#ff4d8d);box-shadow:0 0 8px rgba(255,77,141,.6);left:0;width:100%}
 .pre .sm{min-height:36px;padding:0 14px}.pre button[aria-pressed=true]{background:rgba(255,77,141,.28);border-color:#ff4d8d}
@@ -329,6 +331,11 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
    <button id="dlSheet">All figures PNG</button>
    <button id="dlGroupHeat">Group heatmaps PNG</button>
    <button id="dlCharts">Group charts PNG</button>
+  </div>
+  <div class="panel" id="selP" hidden style="margin-bottom:14px">
+   <div class="row" style="justify-content:space-between"><h3 style="margin:0">Groups to include</h3><span class="row"><button class="sm" id="selAll">Select all</button><button class="sm" id="selNone">Clear</button></span></div>
+   <div class="row chips" id="gChips" style="margin-top:10px"></div>
+   <p class="hint" id="selMsg" style="margin-bottom:0"></p>
   </div>
   <div class="panel scroll" style="padding:6px 12px"><table id="tbl" class="stack"><thead></thead><tbody></tbody></table></div>
   <div class="charts" id="charts" style="margin-top:18px"></div>
@@ -720,7 +727,11 @@ $('dlPng').onclick=()=>{if(!S.res)return;const a=$('cTraj'),b=$('cHeat'),c=docum
 /* ---------- records ---------- */
 const COLS_N=[['top','Time in upper half (s)',1],['bottom','Time in lower half (s)',1],['topPct','Upper half (%)',1],['speed','Average speed (cm/s)',2],['cross','Line crossings (total)',0],['crossH','Midline crossings',0],['crossV','Centre line crossings',0],['frzT','Freezing time (s)',1],['bouts','Freezing bouts',0],['dist','Distance (cm)',1],['moveSpeed','Speed while moving (cm/s)',2],['lat','Latency to upper half (s)',1],['entries','Entries into upper half',0],['found','Fish found (%)',0],['dur','Duration (s)',1]];
 const COLS_S=[['iid','Inter-fish distance (cm)',2],['nnd','Nearest neighbour distance (cm)',2],['fnd','Farthest neighbour distance (cm)',2],['area','Shoal area (cm2)',1],['inShoalPct','Time in shoal (%)',1],['inShoal','Time in shoal (s)',1],['cspeed','Shoal speed (cm/s)',2],['found','Frames with all fish (%)',0],['dur','Duration (s)',1]];
-const cols=()=>SH()?COLS_S:COLS_N,mine=()=>S.recs.filter(r=>(r.test||'ntt')===S.mode),TAG=()=>SH()?'Shoaling':'NTT';
+const cols=()=>SH()?COLS_S:COLS_N,TAG=()=>SH()?'Shoaling':'NTT';
+const allMine=()=>S.recs.filter(r=>(r.test||'ntt')===S.mode);
+S.offG=S.offG||{ntt:[],shoal:[]};S.offR=S.offR||{};
+const gOff=()=>S.offG[S.mode]||(S.offG[S.mode]=[]);
+const mine=()=>allMine().filter(r=>!gOff().includes(r.group)&&!S.offR[r.rid]);
 let db=null,uid=null;
 function packTrack(r){if(r.shoal)return r.P.map(p=>p?p.map(q=>q.map(v=>Math.round(v*100)/100).join(',')).join('|'):'').join(';');let s='';for(let i=0;i<r.n;i++)s+=(Math.round(r.X[i]*100)/100)+','+(Math.round(r.Y[i]*100)/100)+';';return s}
 $('save').onclick=async()=>{if(!S.res)return;const r=S.res,id=($('fishId').value||'Fish').trim(),grp=($('group').value||'No group').trim();
@@ -811,17 +822,26 @@ function recGraph(r){const pts=recPts(r),n=pts.length,dt=1/(r.fps||10),sh=r.test
 async function persist(rec){if(db&&uid){try{await db.collection('data/users/'+uid).doc(rec.rid).set(rec);return}catch(e){$('storeMsg').textContent='Could not save online ('+(e.code||'error')+'); kept in this browser instead.'}}
  try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
 async function removeRec(rid){S.recs=S.recs.filter(r=>r.rid!==rid);renderRecs();if(db&&uid){try{await db.collection('data/users/'+uid).doc(rid).delete()}catch(e){}}try{localStorage.setItem('ntt.recs',JSON.stringify(S.recs))}catch(e){}}
+$('tbl').addEventListener('change',e=>{const c=e.target.closest('input[data-inc]');if(!c)return;const r=S.recs.find(x=>x.rid===c.dataset.inc);if(!r)return;if(c.checked){delete S.offR[r.rid];const o=gOff(),i=o.indexOf(r.group);if(i>=0){o.splice(i,1);allMine().filter(x=>x.group===r.group&&x.rid!==r.rid).forEach(x=>S.offR[x.rid]=1)}}else S.offR[r.rid]=1;renderRecs()});
 $('tbl').addEventListener('click',async e=>{const bb=e.target.closest('button[data-bars]');if(bb){const r=S.recs.find(x=>x.rid===bb.dataset.bars);if(r)chartsPNG(null,r);return}const gb=e.target.closest('button[data-graph]');if(gb){const r=S.recs.find(x=>x.rid===gb.dataset.graph);if(r)recGraph(r).toBlob(bl=>bl&&save(safe(r.fish)+'_graph.png',bl),'image/png');return}const cb=e.target.closest('button[data-csv]');if(cb){const r=S.recs.find(x=>x.rid===cb.dataset.csv);if(r)save(safe(r.fish)+'_track.csv',recCSV(r));return}const pb=e.target.closest('button[data-png]');if(pb){const r=S.recs.find(x=>x.rid===pb.dataset.png);if(r){const c=await recFigure(r);c.toBlob(bl=>bl&&save(safe(r.fish)+'_trajectory_heatmap.png',bl),'image/png')}return}const b=e.target.closest('button[data-del]');if(!b)return;const r=S.recs.find(x=>x.rid===b.dataset.del);
  if(b.dataset.armed){removeRec(b.dataset.del)}else{b.dataset.armed=1;b.textContent='Confirm';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Delete'}},3000)}});
 $('tbl').addEventListener('change',e=>{const i=e.target.closest('input[data-g]');if(!i)return;const r=S.recs.find(x=>x.rid===i.dataset.g);if(!r)return;r.group=i.value.trim()||'No group';renderCharts();persist(r)});
 const TBL={ntt:[['Upper, s','top',1],['Lower, s','bottom',1],['Speed, cm/s','speed',2],['Crossings','cross',0],['Freezing, s','frzT',1],['Bouts','bouts',0],['Distance, cm','dist',0]],
  shoal:[['Inter-fish, cm','iid',2],['Nearest, cm','nnd',2],['Farthest, cm','fnd',2],['Area, cm²','area',1],['In shoal, %','inShoalPct',1],['Fish','_n',0]]};
-function renderRecs(){const tb=$('tbl').tBodies[0],tc=TBL[S.mode],L=mine();
- $('tbl').tHead.innerHTML=`<tr><th>${SH()?'Trial':'Fish'}</th><th>Group</th>${tc.map(c=>`<th>${c[0]}</th>`).join('')}<th></th></tr>`;
- tb.innerHTML=L.length?L.map(r=>`<tr><td>${esc(r.fish)}</td><td><input type="text" list="groups" data-g="${esc(r.rid)}" value="${esc(r.group)}" aria-label="Group for ${esc(r.fish)}"></td>${tc.map(c=>`<td>${c[1]==='_n'?esc(r.nFish):fmt(r.m[c[1]],c[2])}</td>`).join('')}<td><button data-png="${esc(r.rid)}">PNG</button> <button data-graph="${esc(r.rid)}">Graph</button> <button data-bars="${esc(r.rid)}">Bars</button> <button data-csv="${esc(r.rid)}">CSV</button> <button data-del="${esc(r.rid)}">Delete</button></td></tr>`).join('')
-  :`<tr><td colspan="${tc.length+3}" class="note">Nothing saved yet. Track a video and press Save to results table.</td></tr>`;
- const ng=groups().length;$('storeMsg').textContent=L.length?`${L.length} ${SH()?'trial':'fish'}${L.length===1?'':'s'} in ${ng} group${ng===1?'':'s'}`+(db&&uid?', saved to your account.':', saved in this browser.'):'Saved results appear here.';
+function renderSel(){const ag=allGroups(),all=allMine();$('selP').hidden=all.length<2;
+ $('gChips').innerHTML=ag.map(g=>{const n=all.filter(r=>r.group===g).length,on=!gOff().includes(g);
+  return `<button class="chip" data-grp="${esc(g)}" aria-pressed="${on}">${on?'✓ ':''}${esc(g)} <span class="n">${n}</span></button>`}).join('');
+ const hid=all.length-mine().length;$('selMsg').textContent=hid?`${hid} of ${all.length} hidden. The table, the charts, the heatmaps and every download use only the ones shown.`:'Everything is included. Untick a group, or a single row in the table, to leave it out of the charts, heatmaps and downloads.'}
+$('gChips').addEventListener('click',e=>{const b=e.target.closest('button[data-grp]');if(!b)return;const g=b.dataset.grp,o=gOff(),i=o.indexOf(g);i<0?o.push(g):o.splice(i,1);renderRecs()});
+$('selAll').onclick=()=>{S.offG[S.mode]=[];allMine().forEach(r=>delete S.offR[r.rid]);renderRecs()};
+$('selNone').onclick=()=>{S.offG[S.mode]=allGroups().slice();renderRecs()};
+function renderRecs(){const tb=$('tbl').tBodies[0],tc=TBL[S.mode],L=mine();renderSel();
+ $('tbl').tHead.innerHTML=`<tr><th></th><th>${SH()?'Trial':'Fish'}</th><th>Group</th>${tc.map(c=>`<th>${c[0]}</th>`).join('')}<th></th></tr>`;
+ tb.innerHTML=allMine().length?allMine().map(r=>`<tr${(gOff().includes(r.group)||S.offR[r.rid])?' style="opacity:.45"':''}><td data-l="Include"><input type="checkbox" class="rowchk" data-inc="${esc(r.rid)}"${(!gOff().includes(r.group)&&!S.offR[r.rid])?' checked':''} aria-label="Include ${esc(r.fish)}"></td><td>${esc(r.fish)}</td><td><input type="text" list="groups" data-g="${esc(r.rid)}" value="${esc(r.group)}" aria-label="Group for ${esc(r.fish)}"></td>${tc.map(c=>`<td>${c[1]==='_n'?esc(r.nFish):fmt(r.m[c[1]],c[2])}</td>`).join('')}<td><button data-png="${esc(r.rid)}">PNG</button> <button data-graph="${esc(r.rid)}">Graph</button> <button data-bars="${esc(r.rid)}">Bars</button> <button data-csv="${esc(r.rid)}">CSV</button> <button data-del="${esc(r.rid)}">Delete</button></td></tr>`).join('')
+  :`<tr><td colspan="${tc.length+4}" class="note">Nothing saved yet. Track a video and press Save to results table.</td></tr>`;
+ const ng=groups().length;$('storeMsg').textContent=L.length?`${L.length} of ${allMine().length} ${SH()?(allMine().length===1?'trial':'trials'):'fish'} shown, in ${ng} group${ng===1?'':'s'}`+(db&&uid?', saved to your account.':', saved in this browser.'):'Saved results appear here.';
  renderCharts()}
+function allGroups(){const o=[];allMine().forEach(r=>{if(!o.includes(r.group))o.push(r.group)});return o}
 function groups(){const o=[];mine().forEach(r=>{if(!o.includes(r.group))o.push(r.group)});return o}
 function mean(a){return a.reduce((s,v)=>s+v,0)/a.length}function sd(a){if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1))}
 function gammaln(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,.1208650973866179e-2,-.5395239384953e-5];let y=x,t=x+5.5;t-=(x+.5)*Math.log(t);let s=1.000000000190015;for(const v of c)s+=v/++y;return-t+Math.log(2.5066282746310005*s/x)}
