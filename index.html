@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#06284d">
-<meta name="build" content="2026-12-27a">
+<meta name="build" content="2026-12-27b">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Abbey's Zebrafish Behaviour Tracker</title>
 <meta name="author" content="Abbey">
@@ -235,7 +235,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
       <label>Centre line from left, %<input type="number" id="vP" value="50" min="5" max="95" step="1"></label>
      </div>
      <label class="chk" style="margin-top:10px"><input type="checkbox" id="padV"> Tank runs past the edge of the picture</label>
-     <p class="hint" style="margin-top:0">Tick this to zoom out and add a border around the video, so you can drag a corner to where the tank really is, outside the picture. The cm scale then stays right even though part of the tank was not filmed.</p>
+     <p class="hint" style="margin-top:0">The whole video always sits inside the dashed line, with a small border around it. Tick this for a much wider border, so you can drag a corner well outside the picture to where the tank really is. The cm scale then stays right even though part of the tank was not filmed.</p>
      <div class="vbad" id="qwarn" hidden></div>
      <div class="row" style="margin-top:10px"><button id="resetQ">Reset outline</button></div>
     </div>
@@ -354,7 +354,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding-bottom:28px}
 {
 const $=id=>document.getElementById(id);
 const st=$('st'),sx=st.getContext('2d'),vid=$('vid');
-const PADF=0.28;const padOn=()=>!!(S.pad);const offX=()=>padOn()?S.W*PADF:0,offY=()=>padOn()?S.H*PADF:0;
+const PADF=()=>S.pad?0.3:0.1;const padOn=()=>true;const offX=()=>S.W*PADF(),offY=()=>S.H*PADF();
 function sizeStage(){if(!S.W)return;const cw=S.W+2*offX(),ch=S.H+2*offY();st.width=cw;st.height=ch;$('stageBox').style.aspectRatio=cw+'/'+ch}
 const S={mode:'ntt',off:[0,0],unitA:[],W:0,H:0,q:null,snap:null,track:null,geo:null,res:null,running:false,stop:false,bgP:null,file:'',recs:[],drag:-1,prevBlobs:null};
 const num=id=>parseFloat($(id).value);
@@ -462,7 +462,7 @@ $('setE').onclick=()=>{if(S.running)return;const[a]=trimNow(),t=vid.currentTime;
 $('tStart').onchange=()=>{const[,b]=trimNow(),a=parseT($('tStart').value);trimSet(a,b>a+1?b:a+(num('dur')||300));if(Number.isFinite(a))vid.currentTime=Math.min(a,vid.duration-0.1)};
 $('tEnd').onchange=()=>{const[a]=trimNow(),b=parseT($('tEnd').value);trimSet(a,b);if(Number.isFinite(b))vid.currentTime=Math.min(b,vid.duration-0.1)};
 function defQ(){const W=S.W,H=S.H;return SH()?[[W*.12,H*.12],[W*.88,H*.12],[W*.88,H*.88],[W*.12,H*.88]]:[[W*.12,H*.22],[W*.88,H*.22],[W*.82,H*.85],[W*.18,H*.85]]}
-$('padV').onchange=()=>{S.pad=$('padV').checked;sizeStage();if(!S.pad&&S.q)S.q=S.q.map(p=>[clamp(p[0],0,S.W),clamp(p[1],0,S.H)]);S.bgP=null;draw();saveCfg();warnQ()};
+$('padV').onchange=()=>{S.pad=$('padV').checked;sizeStage();if(!S.pad&&S.q)S.q=S.q.map(p=>[clamp(p[0],-offX(),S.W+offX()),clamp(p[1],-offY(),S.H+offY())]);S.bgP=null;draw();saveCfg();warnQ()};
 function warnQ(){const w=$('qwarn');if(!S.W||S.step!==2){w.hidden=true;return}const e=1.5,out=S.q.some(p=>p[0]<-e||p[1]<-e||p[0]>S.W+e||p[1]>S.H+e),edge=S.q.some(p=>p[0]<=e||p[1]<=e||p[0]>=S.W-e||p[1]>=S.H-e);
  if(out){w.hidden=false;w.innerHTML='<b>Part of the tank is outside the picture.</b> The cm scale is taken from the measurements you typed, so the results stay correct, but a fish that swims into the part that was not filmed cannot be seen. Refilm from further back if you can.'}
  else if(edge){w.hidden=false;w.innerHTML='<b>A corner is sitting on the edge of the picture.</b> If the tank really continues past the edge, tick the box above and drag the corner out to where the corner of the tank is. Otherwise move it onto the corner you can see.'}
